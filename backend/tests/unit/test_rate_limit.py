@@ -4,7 +4,7 @@ from unittest.mock import patch
 import pytest
 from starlette.requests import Request
 
-from src.api.middleware.rate_limit import RateLimitMiddleware
+from src.core.client_ip import client_ip as resolve_ip
 
 
 def client_ip(secret: str, headers: dict[str, str]) -> str:
@@ -13,9 +13,9 @@ def client_ip(secret: str, headers: dict[str, str]) -> str:
         "client": ("172.16.0.9", 1234),
         "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
     })
-    with patch("src.api.middleware.rate_limit.get_settings",
+    with patch("src.core.client_ip.get_settings",
                return_value=SimpleNamespace(frontend_secret=secret)):
-        return RateLimitMiddleware(app=None)._get_client_ip(request)
+        return resolve_ip(request)
 
 
 @pytest.mark.parametrize("secret, sent, expected", [

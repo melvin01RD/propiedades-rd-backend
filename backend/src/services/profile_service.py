@@ -3,6 +3,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.persistence.models.user import User, UserRole
 from src.persistence.repositories.agent_repository import agent_repository
+from src.persistence.models.property import PropertyStatus
+from src.persistence.repositories.property_repository import property_repository
 from src.persistence.repositories.owner_repository import owner_repository
 from src.api.schemas.profile_schemas import (
     AgentProfileCreate,
@@ -17,6 +19,16 @@ from src.api.schemas.profile_schemas import (
 class ProfileService:
     def __init__(self, db: AsyncSession):
         self.db = db
+
+    async def _assert_can_drop_phone(self, data: AgentProfileUpdate | OwnerProfileUpdate, **publisher) -> None:
+        if "phone" not in data.model_fields_set or data.phone:
+            return
+        counts = await property_repository.count_by_status(self.db, **publisher)
+        if counts[PropertyStatus.active]:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Tienes anuncios publicados: puedes cambiar tu WhatsApp, pero no quitarlo",
+            )
 
     # ── Agent ──────────────────────────────────────────────────────────────
 
@@ -65,6 +77,7 @@ class ProfileService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Perfil no encontrado. Crea tu perfil primero con POST /agents/me.",
             )
+        await self._assert_can_drop_phone(data, agent_id=agent.id)
         agent = await agent_repository.update(
             self.db,
             agent,
@@ -119,6 +132,7 @@ class ProfileService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Perfil no encontrado. Crea tu perfil primero con POST /owners/me.",
             )
+        await self._assert_can_drop_phone(data, owner_id=owner.id)
         owner = await owner_repository.update(
             self.db,
             owner,

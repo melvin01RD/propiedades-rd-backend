@@ -14,12 +14,15 @@ Endpoints:
 
 import uuid
 from typing import Annotated
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.dependencies import get_db, get_current_user, get_optional_user
 from src.persistence.models.property import PropertyStatus
 from src.persistence.models.user import User, UserRole
+from src.api.schemas.report_schemas import ReportCreate
+from src.core.client_ip import client_ip
+from src.services.report_service import report_service
 from src.services.property_service import property_service
 from src.api.schemas.property_schemas import (
     PropertyCreate,
@@ -111,6 +114,23 @@ async def get_property(
     viewer: User | None = Depends(get_optional_user),
 ):
     return await property_service.get_detail(db, property_id, viewer)
+
+
+# ── POST /properties/{id}/reports ─────────────────────────────────────────────
+
+@router.post(
+    "/{property_id}/reports",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Reportar un anuncio (no requiere cuenta)",
+)
+async def report_property(
+    property_id: uuid.UUID,
+    data: ReportCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    viewer: User | None = Depends(get_optional_user),
+):
+    await report_service.create(db, property_id, data, viewer, client_ip(request))
 
 
 # ── POST /properties ───────────────────────────────────────────────────────────

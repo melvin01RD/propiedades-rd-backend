@@ -5,6 +5,7 @@ from src.persistence.models.province import Province
 from src.persistence.models.sector import Sector
 from src.persistence.models.amenity import Amenity, AmenityCategory
 from src.persistence.models.property_amenity import PropertyAmenity
+from src.persistence.models.report import PropertyReport, ReportReason, ReportStatus
 from src.persistence.models.property import Property, PropertyType, OperationType, Currency, PropertyStatus
 from src.persistence.models.property_image import PropertyImage
 from src.persistence.models.favorite import Favorite
@@ -18,6 +19,7 @@ __all__ = [
     "Sector",
     "Amenity", "AmenityCategory",
     "PropertyAmenity",
+    "PropertyReport", "ReportReason", "ReportStatus",
     "Property", "PropertyType", "OperationType", "Currency", "PropertyStatus",
     "PropertyImage",
     "Favorite",

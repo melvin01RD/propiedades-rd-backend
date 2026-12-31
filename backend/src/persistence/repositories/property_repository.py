@@ -59,6 +59,9 @@ class PropertyFilter:
     parking_spots_min: int | None = None
     area_min:         float | None = None
     area_max:         float | None = None
+    furnished:            bool | None = None
+    maintenance_included: bool | None = None
+    direct:               bool | None = None  # True: publicada por su propietario
 
     # Amenidades (lista de slugs: ["piscina", "gimnasio"])
     amenity_slugs: list[str] = field(default_factory=list)
@@ -375,6 +378,15 @@ class PropertyRepository:
 
         if filters.area_max is not None:
             c.append(Property.area_m2 <= filters.area_max)
+
+        if filters.furnished is not None:
+            c.append(Property.furnished == filters.furnished)
+
+        if filters.maintenance_included is not None:
+            c.append(Property.maintenance_included == filters.maintenance_included)
+
+        if filters.direct is not None:
+            c.append(Property.owner_id.is_not(None) if filters.direct else Property.owner_id.is_(None))
 
         if filters.is_featured is not None:
             c.append(Property.is_featured == filters.is_featured)

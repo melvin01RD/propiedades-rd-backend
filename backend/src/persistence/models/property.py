@@ -1,8 +1,8 @@
 import uuid
 from datetime import datetime, timezone
 import enum
-from sqlalchemy import String, Text, Numeric, SmallInteger, Boolean, DateTime, ForeignKey, Enum as SAEnum, CheckConstraint
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import String, Text, Numeric, SmallInteger, Boolean, DateTime, ForeignKey, Enum as SAEnum, CheckConstraint, func
+from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
 from geoalchemy2 import Geometry
 
@@ -74,6 +74,9 @@ class Property(Base):
     city: Mapped[str] = mapped_column(String(100), nullable=False)
     address: Mapped[str | None] = mapped_column(String(255))
     location: Mapped[object | None] = mapped_column(Geometry(geometry_type="POINT", srid=4326))
+    # Solo lectura; para mover el punto se asigna location
+    latitude: Mapped[float | None] = column_property(func.ST_Y(location))
+    longitude: Mapped[float | None] = column_property(func.ST_X(location))
 
     # Estado
     status: Mapped[PropertyStatus] = mapped_column(SAEnum(PropertyStatus, name="property_status"), default=PropertyStatus.draft, nullable=False)

@@ -10,6 +10,7 @@ Responsabilidades:
 
 import uuid
 from fastapi import HTTPException, status
+from geoalchemy2 import WKTElement
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.persistence.models.property import PropertyStatus
@@ -17,12 +18,17 @@ from src.persistence.models.user import User, UserRole
 from src.persistence.repositories.property_repository import (
     property_repository, PropertyFilter, Page
 )
+from src.api.schemas.common import parse_bbox
 from src.api.schemas.property_schemas import (
     PropertyCreate, PropertyUpdate, PropertyListItem,
     PropertyContact, PropertyDetailResponse,
     PropertyPageResponse, PropertyFilters,
     MyPropertyListItem, MyPropertyPageResponse,
+    PropertyMapPoint, PropertyMapResponse,
 )
+
+# Más puntos no se distinguen en pantalla y harían pesada la respuesta
+MAX_MAP_POINTS = 500
 
 
 class PropertyService:
@@ -32,7 +38,31 @@ class PropertyService:
     async def get_all(
         self, db: AsyncSession, filters: PropertyFilters
     ) -> PropertyPageResponse:
-        repo_filter = PropertyFilter(
+        page = await property_repository.get_all(db, self._repo_filter(filters))
+
+        return PropertyPageResponse(
+            items=[PropertyListItem.from_property(p) for p in page.items],
+            total=page.total,
+            page=page.page,
+            limit=page.limit,
+            pages=page.pages,
+            has_next=page.has_next,
+            has_prev=page.has_prev,
+        )
+
+    async def get_map(self, db: AsyncSession, filters: PropertyFilters) -> PropertyMapResponse:
+        """Puntos del mapa con los mismos filtros del listado; ignora página y orden."""
+        points = await property_repository.get_map_points(
+            db, self._repo_filter(filters), limit=MAX_MAP_POINTS
+        )
+        return PropertyMapResponse(
+            items=[PropertyMapPoint.model_validate(p) for p in points.items],
+            total=points.total,
+            without_location=points.without_location,
+        )
+
+    def _repo_filter(self, filters: PropertyFilters) -> PropertyFilter:
+        return PropertyFilter(
             q=filters.q,
             currency=filters.currency,
             operation_type=filters.operation_type,
@@ -41,6 +71,7 @@ class PropertyService:
             price_max=float(filters.price_max) if filters.price_max else None,
             province_id=filters.province_id,
             sector_id=filters.sector_id,
+            bbox=parse_bbox(filters.bbox) if filters.bbox else None,
             bedrooms_min=filters.bedrooms_min,
             bathrooms_min=filters.bathrooms_min,
             parking_spots_min=filters.parking_spots_min,
@@ -51,18 +82,6 @@ class PropertyService:
             page=filters.page,
             limit=filters.limit,
             order_by=filters.order_by,
-        )
-
-        page = await property_repository.get_all(db, repo_filter)
-
-        return PropertyPageResponse(
-            items=[PropertyListItem.from_property(p) for p in page.items],
-            total=page.total,
-            page=page.page,
-            limit=page.limit,
-            pages=page.pages,
-            has_next=page.has_next,
-            has_prev=page.has_prev,
         )
 
     async def get_by_id(self, db: AsyncSession, property_id: uuid.UUID):
@@ -172,6 +191,7 @@ class PropertyService:
         payload = data.model_dump()
         payload = self._assign_publisher(payload, current_user)
         await self._validate_catalogs(db, payload)
+        self._set_location(payload)
 
         prop = await property_repository.create(db, payload)
         return await property_repository.get_by_id(db, prop.id)
@@ -189,6 +209,7 @@ class PropertyService:
         payload = data.model_dump(exclude_unset=True)
         self._assert_can_feature(prop, payload, current_user)
         await self._validate_catalogs(db, payload, prop)
+        self._set_location(payload)
         updated = await property_repository.update(db, property_id, payload)
         return await property_repository.get_by_id(db, updated.id)
 
@@ -228,6 +249,15 @@ class PropertyService:
             missing = await property_repository.missing_amenities(db, payload["amenity_ids"])
             if missing:
                 raise invalid(f"Amenidades no encontradas: {missing}")
+
+    def _set_location(self, payload: dict) -> None:
+        """Cambia latitude/longitude por el punto de PostGIS (o None para quitarlo)."""
+        if "latitude" not in payload:
+            return
+        latitude, longitude = payload.pop("latitude"), payload.pop("longitude")
+        payload["location"] = (
+            None if latitude is None else WKTElement(f"POINT({longitude} {latitude})", srid=4326)
+        )
 
     def _assert_can_feature(self, prop, payload: dict, current_user: User) -> None:
         wanted = payload.get("is_featured", prop.is_featured)

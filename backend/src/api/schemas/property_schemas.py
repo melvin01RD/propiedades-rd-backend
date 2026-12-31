@@ -4,20 +4,22 @@ Schemas de propiedades:
 - PropertyUpdate   → PUT /properties/{id}
 - PropertyResponse → respuesta completa
 - PropertyListItem → respuesta en listado (más ligera)
-- PropertyFilters  → query params para GET /properties
+- PropertyFilters  → query params para GET /properties y /properties/map
+- PropertyMapResponse → puntos del mapa
 """
 
 import uuid
 from datetime import datetime
 from decimal import Decimal
 from typing import Literal
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from src.persistence.models.property import (
     PropertyType, OperationType, Currency, PropertyStatus
 )
 from src.api.schemas.common import (
-    Area, CatalogId, Price, Text, optional_text, reject_explicit_null
+    Area, BoundingBox, CatalogId, Latitude, Longitude, Price, Text,
+    optional_text, reject_explicit_null,
 )
 from src.api.schemas.catalog_schemas import (
     ProvinceResponse, SectorResponse, AmenityResponse
@@ -35,9 +37,26 @@ class PropertyImageEmbed(BaseModel):
     model_config = {"from_attributes": True}
 
 
+# ── Punto en el mapa ──────────────────────────────────────────────────────────
+
+class LocationInput(BaseModel):
+    """Punto opcional en el mapa. En null los dos: se quita."""
+    latitude:  Latitude | None  = None
+    longitude: Longitude | None = None
+
+    @model_validator(mode="after")
+    def point_must_be_complete(self):
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError("Envía latitude y longitude juntas")
+        # Si solo viene una en null, la otra se borra también
+        if {"latitude", "longitude"} & self.model_fields_set:
+            self.model_fields_set.update({"latitude", "longitude"})
+        return self
+
+
 # ── Create ─────────────────────────────────────────────────────────────────────
 
-class PropertyCreate(BaseModel):
+class PropertyCreate(LocationInput):
     title:          Text             = Field(..., min_length=5, max_length=200)
     description:    optional_text(10_000) = None
     property_type:  PropertyType
@@ -73,7 +92,7 @@ class PropertyCreate(BaseModel):
 
 # ── Update (todos los campos opcionales) ──────────────────────────────────────
 
-class PropertyUpdate(BaseModel):
+class PropertyUpdate(LocationInput):
     title:          Text | None      = Field(None, min_length=5, max_length=200)
     description:    optional_text(10_000) = None
     property_type:  PropertyType | None  = None
@@ -127,6 +146,8 @@ class PropertyResponse(BaseModel):
     country:        str
     city:           str
     address:        str | None
+    latitude:       float | None
+    longitude:      float | None
     province:       ProvinceResponse
     sector:         SectorResponse | None
 
@@ -207,6 +228,28 @@ class PropertyPageResponse(BaseModel):
     has_prev: bool
 
 
+# ── Mapa ───────────────────────────────────────────────────────────────────────
+
+class PropertyMapPoint(BaseModel):
+    id:             uuid.UUID
+    title:          str
+    property_type:  PropertyType
+    operation_type: OperationType
+    price:          Decimal
+    currency:       Currency
+    latitude:       float
+    longitude:      float
+    cover_image:    str | None
+
+    model_config = {"from_attributes": True}
+
+
+class PropertyMapResponse(BaseModel):
+    items:            list[PropertyMapPoint]
+    total:            int  # con punto; puede ser mayor que len(items)
+    without_location: int  # cumplen los filtros pero no tienen punto
+
+
 # ── Mis propiedades (panel del agente / propietario) ──────────────────────────
 
 class MyPropertyListItem(PropertyListItem):
@@ -242,6 +285,7 @@ class PropertyFilters(BaseModel):
     currency:          Currency | None       = None
     province_id:       CatalogId | None = None
     sector_id:         CatalogId | None = None
+    bbox:              BoundingBox | None    = Field(None, description="Zona del mapa: oeste,sur,este,norte")
     bedrooms_min:      int | None            = Field(None, ge=0, le=50)
     bathrooms_min:     int | None            = Field(None, ge=0, le=50)
     parking_spots_min: int | None            = Field(None, ge=0, le=50)

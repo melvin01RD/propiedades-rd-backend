@@ -233,3 +233,66 @@ class TestDeleteProperty:
         resp = await async_client.delete(f"/properties/{test_property['id']}")
 
         assert resp.status_code == 403
+
+
+# ── GET /properties/mine ──────────────────────────────────────────
+
+class TestMyPropertiesPage:
+
+    async def _create(self, client, headers, **overrides):
+        resp = await client.post("/properties", json={**PROPERTY_PAYLOAD, **overrides}, headers=headers)
+        assert resp.status_code == 201, resp.text
+        return resp.json()
+
+    @pytest.mark.asyncio
+    async def test_includes_every_status_with_counts(self, async_client, owner_headers):
+        await self._create(async_client, owner_headers)
+        active = await self._create(async_client, owner_headers)
+        resp = await async_client.put(
+            f"/properties/{active['id']}", json={"status": "active"}, headers=owner_headers
+        )
+        assert resp.status_code == 200, resp.text
+
+        resp = await async_client.get("/properties/mine", headers=owner_headers)
+
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["total"] == 2
+        assert {i["status"] for i in body["items"]} == {"draft", "active"}
+        assert all(i["created_at"] for i in body["items"])
+        assert body["status_counts"] == {
+            "draft": 1, "active": 1, "inactive": 0, "sold": 0, "rented": 0,
+        }
+
+    @pytest.mark.asyncio
+    async def test_paginates_without_repeating(self, async_client, owner_headers):
+        created = {(await self._create(async_client, owner_headers))["id"] for _ in range(3)}
+
+        first = (await async_client.get("/properties/mine?limit=2", headers=owner_headers)).json()
+        second = (await async_client.get("/properties/mine?limit=2&page=2", headers=owner_headers)).json()
+
+        assert (first["pages"], first["has_next"], second["has_next"]) == (2, True, False)
+        assert {i["id"] for i in first["items"] + second["items"]} == created
+        # Los conteos son del total, no de la página
+        assert second["status_counts"]["draft"] == 3
+
+    @pytest.mark.asyncio
+    async def test_filters_by_status(self, async_client, owner_headers, test_property):
+        drafts = (await async_client.get("/properties/mine?status=draft", headers=owner_headers)).json()
+        sold = (await async_client.get("/properties/mine?status=sold", headers=owner_headers)).json()
+        assert (drafts["total"], sold["total"]) == (1, 0)
+
+    @pytest.mark.asyncio
+    async def test_isolated_between_owners(self, async_client, test_property, other_owner_headers):
+        body = (await async_client.get("/properties/mine", headers=other_owner_headers)).json()
+        assert body["total"] == 0
+
+    @pytest.mark.asyncio
+    async def test_user_without_profile_gets_empty_page(self, async_client, auth_headers):
+        resp = await async_client.get("/properties/mine", headers=auth_headers)
+        assert resp.status_code == 200
+        assert resp.json()["items"] == []
+
+    @pytest.mark.asyncio
+    async def test_requires_auth(self, async_client):
+        assert (await async_client.get("/properties/mine")).status_code == 403

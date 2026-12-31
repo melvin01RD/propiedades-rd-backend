@@ -26,16 +26,18 @@ class TestRegister:
         """Usuario nuevo se registra correctamente y recibe token."""
         with patch("src.services.auth_service.user_repository") as mock_repo, \
              patch("src.services.auth_service.hash_password", return_value="hashed"), \
-             patch("src.services.auth_service.create_access_token", return_value="token123"):
+             patch("src.services.auth_service.create_access_token", return_value="token123"), \
+             patch("src.services.auth_service.create_refresh_token", return_value="refresh123"):
 
             mock_repo.get_by_email = AsyncMock(return_value=None)
             mock_repo.create = AsyncMock(return_value=mock_user)
 
             service = AuthService(mock_db)
-            result = await service.register(make_register_data())
+            result, refresh_token = await service.register(make_register_data())
 
             assert result.access_token == "token123"
             assert result.token_type == "bearer"
+            assert refresh_token == "refresh123"
             mock_repo.create.assert_awaited_once()
 
     @pytest.mark.asyncio

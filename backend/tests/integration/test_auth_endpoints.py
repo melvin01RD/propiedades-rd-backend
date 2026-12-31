@@ -143,3 +143,62 @@ class TestMe:
         resp = await async_client.get("/auth/me", headers={"Authorization": "Bearer tokenbasura"})
 
         assert resp.status_code == 401
+
+
+# ── Sesión: rol en el token, refresh y logout ─────────────────────
+
+def refresh_cookie(resp) -> str:
+    """La cookie es Secure y httpx no la reenvía por http, así que se lee a mano."""
+    for header in resp.headers.get_list("set-cookie"):
+        if header.startswith("refresh_token="):
+            return header.split(";", 1)[0].split("=", 1)[1].strip('"')
+    raise AssertionError("La respuesta no trae la cookie refresh_token")
+
+
+class TestSession:
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("role", ["owner", "agent"])
+    async def test_token_includes_role(self, async_client, role):
+        from src.core.security import decode_token
+
+        payload = register_payload(email=f"rol_{role}@integration.com", role=role)
+        registered = await async_client.post("/auth/register", json=payload)
+        logged_in = await async_client.post("/auth/login", json=login_payload(email=payload["email"]))
+
+        for resp in (registered, logged_in):
+            assert decode_token(resp.json()["access_token"])["role"] == role
+
+    @pytest.mark.asyncio
+    async def test_register_sets_refresh_cookie(self, async_client):
+        resp = await async_client.post("/auth/register", json=register_payload())
+        assert refresh_cookie(resp)
+
+    @pytest.mark.asyncio
+    async def test_refresh_rotates_and_new_token_still_works(self, async_client):
+        """Dos rotaciones seguidas funcionan; el token ya usado no."""
+        first = refresh_cookie(await async_client.post("/auth/register", json=register_payload()))
+
+        resp = await async_client.post("/auth/refresh", headers={"Cookie": f"refresh_token={first}"})
+        assert resp.status_code == 200
+        second = refresh_cookie(resp)
+
+        resp = await async_client.post("/auth/refresh", headers={"Cookie": f"refresh_token={second}"})
+        assert resp.status_code == 200
+
+        reused = await async_client.post("/auth/refresh", headers={"Cookie": f"refresh_token={first}"})
+        assert reused.status_code == 401
+
+    @pytest.mark.asyncio
+    async def test_logout_revokes_refresh_token(self, async_client):
+        resp = await async_client.post("/auth/register", json=register_payload())
+        token = refresh_cookie(resp)
+
+        out = await async_client.post("/auth/logout", headers={
+            "Authorization": f"Bearer {resp.json()['access_token']}",
+            "Cookie": f"refresh_token={token}",
+        })
+        assert out.status_code == 200
+
+        reused = await async_client.post("/auth/refresh", headers={"Cookie": f"refresh_token={token}"})
+        assert reused.status_code == 401

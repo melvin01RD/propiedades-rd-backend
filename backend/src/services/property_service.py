@@ -12,13 +12,15 @@ import uuid
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.persistence.models.property import PropertyStatus
 from src.persistence.models.user import User, UserRole
 from src.persistence.repositories.property_repository import (
     property_repository, PropertyFilter, Page
 )
 from src.api.schemas.property_schemas import (
     PropertyCreate, PropertyUpdate, PropertyListItem,
-    PropertyPageResponse, PropertyFilters
+    PropertyPageResponse, PropertyFilters,
+    MyPropertyListItem, MyPropertyPageResponse,
 )
 
 
@@ -86,6 +88,50 @@ class PropertyService:
                 detail="Solo agentes y propietarios pueden ver sus propiedades",
             )
         return [PropertyListItem.from_property(p) for p in props]
+
+    async def get_my_properties_page(
+        self,
+        db: AsyncSession,
+        current_user: User,
+        page: int = 1,
+        limit: int = 20,
+        status_filter: PropertyStatus | None = None,
+    ) -> MyPropertyPageResponse:
+        """Listado del panel: todos los status, paginado y con conteos."""
+        if current_user.role == UserRole.agent:
+            profile, key = current_user.agent, "agent_id"
+        elif current_user.role == UserRole.owner:
+            profile, key = current_user.owner, "owner_id"
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Solo agentes y propietarios pueden ver sus propiedades",
+            )
+
+        # Sin perfil todavía no puede haber publicado nada
+        if profile is None:
+            return MyPropertyPageResponse(
+                items=[], total=0, page=page, limit=limit, pages=1,
+                has_next=False, has_prev=page > 1,
+                status_counts={s: 0 for s in PropertyStatus},
+            )
+
+        publisher = {key: profile.id}
+        result = await property_repository.get_by_publisher(
+            db, **publisher, status=status_filter, page=page, limit=limit
+        )
+        counts = await property_repository.count_by_status(db, **publisher)
+
+        return MyPropertyPageResponse(
+            items=[MyPropertyListItem.from_property(p) for p in result.items],
+            total=result.total,
+            page=result.page,
+            limit=result.limit,
+            pages=result.pages,
+            has_next=result.has_next,
+            has_prev=result.has_prev,
+            status_counts=counts,
+        )
 
     # ── Escritura ──────────────────────────────────────────────────────
 

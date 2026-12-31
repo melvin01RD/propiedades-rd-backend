@@ -8,6 +8,7 @@ Schemas de propiedades:
 """
 
 import uuid
+from datetime import datetime
 from decimal import Decimal
 from pydantic import BaseModel, Field, field_validator
 
@@ -176,6 +177,30 @@ class PropertyPageResponse(BaseModel):
     pages:    int
     has_next: bool
     has_prev: bool
+
+
+# ── Mis propiedades (panel del agente / propietario) ──────────────────────────
+
+class MyPropertyListItem(PropertyListItem):
+    status:     PropertyStatus
+    created_at: datetime
+
+    @classmethod
+    def from_property(cls, prop) -> "MyPropertyListItem":
+        base = PropertyListItem.from_property(prop)
+        return cls(**dict(base), status=prop.status, created_at=prop.created_at)
+
+
+class MyPropertyPageResponse(BaseModel):
+    items:         list[MyPropertyListItem]
+    total:         int
+    page:          int
+    limit:         int
+    pages:         int
+    has_next:      bool
+    has_prev:      bool
+    # Conteo sobre TODAS las propiedades del usuario, no solo la página actual
+    status_counts: dict[PropertyStatus, int]
 
 
 # ── Query params (filtros) ─────────────────────────────────────────────────────

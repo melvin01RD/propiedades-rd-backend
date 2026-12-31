@@ -26,9 +26,15 @@ def _clear_refresh_cookie(response: Response) -> None:
     response.delete_cookie(key=_REFRESH_COOKIE, path="/auth")
 
 
-async def register(data: RegisterRequest, db: AsyncSession = Depends(get_db)) -> TokenResponse:
+async def register(
+    data: RegisterRequest,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+) -> TokenResponse:
     service = AuthService(db)
-    return await service.register(data)
+    token_response, refresh_token = await service.register(data)
+    _set_refresh_cookie(response, refresh_token)
+    return token_response
 
 
 async def login(

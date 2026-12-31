@@ -1,14 +1,13 @@
 from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, EmailStr, Field, field_validator
+from src.core.security import BCRYPT_MAX_BYTES
 from src.persistence.models.user import UserRole
 
 
 # Ana@x.com y ana@x.com son la misma cuenta
 NormalizedEmail = Annotated[EmailStr, AfterValidator(str.lower)]
 
-# bcrypt ignora todo lo que pase de 72 bytes
-BCRYPT_MAX_BYTES = 72
 
 
 class RegisterRequest(BaseModel):

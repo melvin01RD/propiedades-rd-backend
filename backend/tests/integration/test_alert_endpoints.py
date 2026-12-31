@@ -68,11 +68,11 @@ class TestCreateAlert:
         assert body["is_active"] is True
 
     @pytest.mark.asyncio
-    async def test_create_alert_without_auth_returns_403(self, async_client):
-        """Sin token retorna 403."""
+    async def test_create_alert_without_auth_returns_401(self, async_client):
+        """Sin token retorna 401."""
         resp = await async_client.post("/alerts", json=ALERT_PAYLOAD)
 
-        assert resp.status_code == 403
+        assert resp.status_code == 401
 
     @pytest.mark.asyncio
     async def test_create_alert_missing_filters_returns_422(self, async_client, auth_headers):
@@ -106,11 +106,11 @@ class TestListAlerts:
         assert resp.json() == []
 
     @pytest.mark.asyncio
-    async def test_list_alerts_without_auth_returns_403(self, async_client):
-        """Sin token retorna 403."""
+    async def test_list_alerts_without_auth_returns_401(self, async_client):
+        """Sin token retorna 401."""
         resp = await async_client.get("/alerts")
 
-        assert resp.status_code == 403
+        assert resp.status_code == 401
 
     @pytest.mark.asyncio
     async def test_list_alerts_isolated_between_users(
@@ -158,14 +158,14 @@ class TestUpdateAlert:
         assert resp.status_code == 403
 
     @pytest.mark.asyncio
-    async def test_update_alert_without_auth_returns_403(self, async_client, test_alert):
-        """Sin token retorna 403."""
+    async def test_update_alert_without_auth_returns_401(self, async_client, test_alert):
+        """Sin token retorna 401."""
         resp = await async_client.put(
             f"/alerts/{test_alert['id']}",
             json={"name": "Sin auth"},
         )
 
-        assert resp.status_code == 403
+        assert resp.status_code == 401
 
     @pytest.mark.asyncio
     async def test_update_nonexistent_alert_returns_404(self, async_client, auth_headers):
@@ -202,8 +202,8 @@ class TestDeleteAlert:
         assert resp.status_code == 403
 
     @pytest.mark.asyncio
-    async def test_delete_alert_without_auth_returns_403(self, async_client, test_alert):
-        """Sin token retorna 403."""
+    async def test_delete_alert_without_auth_returns_401(self, async_client, test_alert):
+        """Sin token retorna 401."""
         resp = await async_client.delete(f"/alerts/{test_alert['id']}")
 
-        assert resp.status_code == 403
+        assert resp.status_code == 401

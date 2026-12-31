@@ -1,0 +1,6 @@
+# Claves que ya se publicaron y se deben considerar inservibles. No agregar aquí claves nuevas:
+# si el detector encuentra una, hay que cambiarla.
+20ee7dd467c43c118139219d023fb22a7f3452b0:backend/.env.example:generic-api-key:12
+3c7b957dfc93d981973cccdfe4c21112d1f8dd57:backend/.env.example:database-url-password:6
+3c7b957dfc93d981973cccdfe4c21112d1f8dd57:backend/.env.example:generic-api-key:7
+3c7b957dfc93d981973cccdfe4c21112d1f8dd57:backend/.env.example:neon-password:6

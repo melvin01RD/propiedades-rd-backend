@@ -12,15 +12,19 @@
 ### Variables requeridas en Railway
 ```
 DATABASE_URL          # Railway lo provee automáticamente
-REDIS_URL             # Railway lo provee automáticamente
+REDIS_URL             # Railway lo provee automáticamente. Obligatorio: sin Redis la API no arranca
 SECRET_KEY            # generar con: openssl rand -hex 32
 CLOUDINARY_URL        # desde dashboard de Cloudinary
 RESEND_API_KEY        # desde dashboard de Resend
 ENVIRONMENT           # production
-DEBUG                 # false (en true expone /docs y las consultas SQL)
+DEBUG                 # no definir, o false
 FRONTEND_SECRET       # la misma clave en Railway y Vercel; generar con: openssl rand -hex 32
 ALLOWED_ORIGINS       # https://propiedades-rd.vercel.app
 ```
+
+Con `ENVIRONMENT=production` la API **no arranca** si `DEBUG` está encendido, si falta
+`FRONTEND_SECRET`, si Redis no responde o si usa una clave que se publicó en GitHub.
+El motivo aparece en los logs.
 
 ### Deploy continuo
 Push a `main` → Railway hace deploy automático.

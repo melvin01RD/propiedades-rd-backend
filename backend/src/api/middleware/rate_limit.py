@@ -1,19 +1,19 @@
 import secrets
-import time
 import logging
-from collections import defaultdict
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from src.core.config import get_settings
+from src.core.store import StoreUnavailable, get_store
 
 logger = logging.getLogger("propiedades_rd.rate_limit")
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """
-    Rate limiting simple en memoria.
+    Rate limiting por ventana fija; los contadores viven en src/core/store.py.
+    Si Redis se cae se permite el paso: es preferible a rechazar a todos.
     Límites:
     - /auth/register: 5 requests / 60s por IP
     - /auth/login: 10 requests / 60s por IP
@@ -25,10 +25,6 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         "/auth/login": (10, 60),
     }
     GLOBAL_LIMIT = (100, 60)
-
-    def __init__(self, app):
-        super().__init__(app)
-        self._requests: dict = defaultdict(list)
 
     def _get_client_ip(self, request: Request) -> str:
         """
@@ -45,18 +41,27 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         received = request.headers.get("X-Frontend-Secret", "")
         return bool(expected) and secrets.compare_digest(received.encode(), expected.encode())
 
-    def _is_rate_limited(self, key: str, limit: int, window: int) -> tuple[bool, int]:
-        now = time.time()
-        window_start = now - window
-        self._requests[key] = [t for t in self._requests[key] if t > window_start]
+    async def _retry_after(self, key: str, limit: int, window: int) -> int:
+        """Segundos de espera; 0 si todavía está dentro del límite."""
+        try:
+            total, remaining = await get_store().increment(f"rate:{key}", window)
+        except StoreUnavailable:
+            logger.error("Redis no responde: límite de peticiones desactivado")
+            return 0
+        return remaining if total > limit else 0
 
-        if len(self._requests[key]) >= limit:
-            oldest = self._requests[key][0]
-            retry_after = int(oldest + window - now) + 1
-            return True, retry_after
-
-        self._requests[key].append(now)
-        return False, 0
+    def _rejection(self, path: str, retry_after: int) -> JSONResponse:
+        return JSONResponse(
+            status_code=429,
+            headers={"Retry-After": str(retry_after)},
+            content={
+                "error": {
+                    "code": 429,
+                    "message": f"Too many requests. Retry after {retry_after}s",
+                    "path": path,
+                }
+            },
+        )
 
     async def dispatch(self, request: Request, call_next) -> Response:
         # Saltar health check y docs
@@ -68,39 +73,15 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
         # Rate limit específico por endpoint
         if path in self.LIMITS:
-            limit, window = self.LIMITS[path]
-            key = f"{ip}:{path}"
-            limited, retry_after = self._is_rate_limited(key, limit, window)
-            if limited:
+            retry_after = await self._retry_after(f"{ip}:{path}", *self.LIMITS[path])
+            if retry_after:
                 logger.warning(f"Rate limit hit: {ip} on {path}")
-                return JSONResponse(
-                    status_code=429,
-                    headers={"Retry-After": str(retry_after)},
-                    content={
-                        "error": {
-                            "code": 429,
-                            "message": f"Too many requests. Retry after {retry_after}s",
-                            "path": path,
-                        }
-                    },
-                )
+                return self._rejection(path, retry_after)
 
         # Rate limit global
-        global_key = f"{ip}:global"
-        global_limit, global_window = self.GLOBAL_LIMIT
-        limited, retry_after = self._is_rate_limited(global_key, global_limit, global_window)
-        if limited:
+        retry_after = await self._retry_after(f"{ip}:global", *self.GLOBAL_LIMIT)
+        if retry_after:
             logger.warning(f"Global rate limit hit: {ip}")
-            return JSONResponse(
-                status_code=429,
-                headers={"Retry-After": str(retry_after)},
-                content={
-                    "error": {
-                        "code": 429,
-                        "message": f"Too many requests. Retry after {retry_after}s",
-                        "path": path,
-                    }
-                },
-            )
+            return self._rejection(path, retry_after)
 
         return await call_next(request)

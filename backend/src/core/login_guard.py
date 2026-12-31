@@ -2,42 +2,41 @@
 Bloqueo temporal por cuenta tras varias contraseñas incorrectas.
 
 Complementa el límite por IP: quien reparte los intentos entre muchas IPs sigue
-frenado, porque aquí se cuenta por correo. En memoria, igual que la blacklist
-de tokens; ambos pasan a Redis en el próximo sprint.
+frenado, porque aquí se cuenta por correo. Si Redis se cae, se permite el login:
+el límite es una defensa extra y no debe dejar a todos fuera.
 """
 
-import time
+import hashlib
+
+from src.core.store import StoreUnavailable, get_store
+
+MAX_FAILURES = 10
+WINDOW_SECONDS = 300
 
 
-class LoginGuard:
-    MAX_FAILURES = 10
-    WINDOW_SECONDS = 300
-    _MAX_TRACKED = 10_000
-
-    def __init__(self) -> None:
-        self._failures: dict[str, list[float]] = {}
-
-    def _recent(self, email: str) -> list[float]:
-        limit = time.monotonic() - self.WINDOW_SECONDS
-        return [t for t in self._failures.get(email, []) if t > limit]
-
-    def retry_after(self, email: str) -> int:
-        """Segundos que faltan para poder intentar de nuevo; 0 si no está bloqueado."""
-        recent = self._recent(email)
-        if len(recent) < self.MAX_FAILURES:
-            return 0
-        return max(1, int(recent[0] + self.WINDOW_SECONDS - time.monotonic()) + 1)
-
-    def record_failure(self, email: str) -> None:
-        if len(self._failures) >= self._MAX_TRACKED:
-            self._failures = {e: r for e in self._failures if (r := self._recent(e))}
-        self._failures[email] = [*self._recent(email), time.monotonic()]
-
-    def reset(self, email: str) -> None:
-        self._failures.pop(email, None)
-
-    def clear(self) -> None:
-        self._failures.clear()
+def _key(email: str) -> str:
+    # Hash: los correos no deben quedar legibles en Redis
+    return "login:" + hashlib.sha256(email.encode()).hexdigest()
 
 
-login_guard = LoginGuard()
+async def retry_after(email: str) -> int:
+    """Segundos que faltan para poder intentar de nuevo; 0 si no está bloqueado."""
+    try:
+        failures, remaining = await get_store().peek(_key(email))
+    except StoreUnavailable:
+        return 0
+    return remaining if failures >= MAX_FAILURES else 0
+
+
+async def record_failure(email: str) -> None:
+    try:
+        await get_store().increment(_key(email), WINDOW_SECONDS)
+    except StoreUnavailable:
+        pass
+
+
+async def reset(email: str) -> None:
+    try:
+        await get_store().delete(_key(email))
+    except StoreUnavailable:
+        pass

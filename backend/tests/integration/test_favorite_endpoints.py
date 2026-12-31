@@ -100,12 +100,12 @@ class TestAddFavorite:
         assert resp.status_code == 404
 
     @pytest.mark.asyncio
-    async def test_add_favorite_without_auth_returns_403(self, async_client, active_property):
-        """Sin token retorna 403."""
+    async def test_add_favorite_without_auth_returns_401(self, async_client, active_property):
+        """Sin token retorna 401."""
         prop_id = active_property["id"]
         resp = await async_client.post(f"/favorites/{prop_id}")
 
-        assert resp.status_code == 403
+        assert resp.status_code == 401
 
     @pytest.mark.asyncio
     async def test_add_favorite_duplicate_returns_409(self, async_client, auth_headers, active_property):
@@ -142,12 +142,12 @@ class TestRemoveFavorite:
         assert resp.status_code == 404
 
     @pytest.mark.asyncio
-    async def test_remove_favorite_without_auth_returns_403(self, async_client, active_property):
-        """Sin token retorna 403."""
+    async def test_remove_favorite_without_auth_returns_401(self, async_client, active_property):
+        """Sin token retorna 401."""
         prop_id = active_property["id"]
         resp = await async_client.delete(f"/favorites/{prop_id}")
 
-        assert resp.status_code == 403
+        assert resp.status_code == 401
 
 
 # ── GET /favorites ────────────────────────────────────────────────
@@ -176,11 +176,11 @@ class TestListFavorites:
         assert resp.json() == []
 
     @pytest.mark.asyncio
-    async def test_list_favorites_without_auth_returns_403(self, async_client):
-        """Sin token retorna 403."""
+    async def test_list_favorites_without_auth_returns_401(self, async_client):
+        """Sin token retorna 401."""
         resp = await async_client.get("/favorites")
 
-        assert resp.status_code == 403
+        assert resp.status_code == 401
 
     @pytest.mark.asyncio
     async def test_list_favorites_isolated_between_users(

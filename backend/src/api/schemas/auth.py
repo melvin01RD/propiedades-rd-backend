@@ -1,17 +1,30 @@
-from pydantic import BaseModel, EmailStr, field_validator
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, EmailStr, Field, field_validator
 from src.persistence.models.user import UserRole
 
 
+# Ana@x.com y ana@x.com son la misma cuenta
+NormalizedEmail = Annotated[EmailStr, AfterValidator(str.lower)]
+
+# bcrypt ignora todo lo que pase de 72 bytes
+BCRYPT_MAX_BYTES = 72
+
+
 class RegisterRequest(BaseModel):
-    email: EmailStr
+    email: NormalizedEmail
     password: str
     role: UserRole
 
     @field_validator("password")
     @classmethod
-    def password_min_length(cls, v: str) -> str:
+    def password_must_be_valid(cls, v: str) -> str:
         if len(v) < 8:
-            raise ValueError("Password must be at least 8 characters")
+            raise ValueError("La contraseña debe tener al menos 8 caracteres")
+        if len(v.encode()) > BCRYPT_MAX_BYTES:
+            raise ValueError("La contraseña es demasiado larga")
+        if "\x00" in v:
+            raise ValueError("La contraseña contiene caracteres no permitidos")
         return v
 
     @field_validator("role")
@@ -23,8 +36,8 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: EmailStr
-    password: str
+    email: NormalizedEmail
+    password: str = Field(max_length=1024, pattern=r"^[^\x00]*$")
 
 
 class TokenResponse(BaseModel):

@@ -1,8 +1,10 @@
 import uuid
 from fastapi import HTTPException, status
 from jose import JWTError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.login_guard import login_guard
 from src.core.security import (
     hash_password,
     verify_password,
@@ -36,18 +38,23 @@ class AuthService:
         queda con sesión completa al registrarse.
         """
         existing = await user_repository.get_by_email(self.db, data.email)
-        if existing:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Email already registered",
-            )
-
-        user = await user_repository.create(
-            self.db,
-            email=data.email,
-            password_hash=hash_password(data.password),
-            role=data.role,
+        already_registered = HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email already registered",
         )
+        if existing:
+            raise already_registered
+
+        try:
+            user = await user_repository.create(
+                self.db,
+                email=data.email,
+                password_hash=hash_password(data.password),
+                role=data.role,
+            )
+        except IntegrityError:
+            # Otra petición registró el mismo correo después de la consulta
+            raise already_registered
 
         access_token = create_access_token(str(user.id), role=user.role.value)
         refresh_token = create_refresh_token(str(user.id))
@@ -58,12 +65,23 @@ class AuthService:
         Retorna (TokenResponse, refresh_token).
         El caller (controller) es responsable de setear la cookie HttpOnly.
         """
+        retry_after = login_guard.retry_after(data.email)
+        if retry_after:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Demasiados intentos. Espera unos minutos.",
+                headers={"Retry-After": str(retry_after)},
+            )
+
         user = await user_repository.get_by_email(self.db, data.email)
         if not user or not verify_password(data.password, user.password_hash):
+            login_guard.record_failure(data.email)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid credentials",
             )
+
+        login_guard.reset(data.email)
 
         if not user.is_active:
             raise HTTPException(

@@ -16,6 +16,9 @@ from pydantic import BaseModel, Field, field_validator
 from src.persistence.models.property import (
     PropertyType, OperationType, Currency, PropertyStatus
 )
+from src.api.schemas.common import (
+    Area, CatalogId, Price, Text, optional_text, reject_explicit_null
+)
 from src.api.schemas.catalog_schemas import (
     ProvinceResponse, SectorResponse, AmenityResponse
 )
@@ -35,30 +38,30 @@ class PropertyImageEmbed(BaseModel):
 # ── Create ─────────────────────────────────────────────────────────────────────
 
 class PropertyCreate(BaseModel):
-    title:          str             = Field(..., min_length=5, max_length=200)
-    description:    str | None      = None
+    title:          Text             = Field(..., min_length=5, max_length=200)
+    description:    optional_text(10_000) = None
     property_type:  PropertyType
     operation_type: OperationType
-    price:          Decimal         = Field(..., gt=0)
+    price:          Price
     currency:       Currency        = Currency.USD
 
     bedrooms:       int | None      = Field(None, ge=0, le=50)
     bathrooms:      int | None      = Field(None, ge=0, le=50)
     parking_spots:  int | None      = Field(None, ge=0, le=50)
-    area_m2:        Decimal | None  = Field(None, gt=0)
+    area_m2:        Area | None     = None
     floors:         int | None      = Field(None, ge=1, le=200)
     year_built:     int | None      = Field(None, ge=1800, le=2100)
 
-    province_id:    int
-    sector_id:      int | None      = None
-    city:           str             = Field(..., min_length=2, max_length=100)
-    address:        str | None      = Field(None, max_length=255)
+    province_id:    CatalogId
+    sector_id:      CatalogId | None = None
+    city:           Text             = Field(..., min_length=2, max_length=100)
+    address:        optional_text(255) = None
 
     # Se crea como borrador salvo que se pida publicarla de una vez
     status:         PropertyStatus  = PropertyStatus.draft
 
     # IDs de amenidades a asociar
-    amenity_ids:    list[int]       = Field(default_factory=list)
+    amenity_ids:    list[CatalogId] = Field(default_factory=list, max_length=100)
 
     @field_validator("status")
     @classmethod
@@ -67,41 +70,40 @@ class PropertyCreate(BaseModel):
             raise ValueError("Una propiedad nueva solo puede ser borrador o activa")
         return v
 
-    @field_validator("price")
-    @classmethod
-    def price_must_be_positive(cls, v: Decimal) -> Decimal:
-        if v <= 0:
-            raise ValueError("El precio debe ser mayor a 0")
-        return v
-
 
 # ── Update (todos los campos opcionales) ──────────────────────────────────────
 
 class PropertyUpdate(BaseModel):
-    title:          str | None      = Field(None, min_length=5, max_length=200)
-    description:    str | None      = None
+    title:          Text | None      = Field(None, min_length=5, max_length=200)
+    description:    optional_text(10_000) = None
     property_type:  PropertyType | None  = None
     operation_type: OperationType | None = None
-    price:          Decimal | None  = Field(None, gt=0)
+    price:          Price | None    = None
     currency:       Currency | None = None
 
     bedrooms:       int | None      = Field(None, ge=0, le=50)
     bathrooms:      int | None      = Field(None, ge=0, le=50)
     parking_spots:  int | None      = Field(None, ge=0, le=50)
-    area_m2:        Decimal | None  = Field(None, gt=0)
+    area_m2:        Area | None     = None
     floors:         int | None      = Field(None, ge=1, le=200)
     year_built:     int | None      = Field(None, ge=1800, le=2100)
 
-    province_id:    int | None      = None
-    sector_id:      int | None      = None
-    city:           str | None      = Field(None, min_length=2, max_length=100)
-    address:        str | None      = Field(None, max_length=255)
+    province_id:    CatalogId | None = None
+    sector_id:      CatalogId | None = None
+    city:           Text | None      = Field(None, min_length=2, max_length=100)
+    address:        optional_text(255) = None
 
     status:         PropertyStatus | None = None
-    is_featured:    bool | None     = None
+    is_featured:    bool | None     = None  # solo admin
 
     # None = no tocar amenidades, [] = eliminar todas, [1,2] = reemplazar
-    amenity_ids:    list[int] | None = None
+    amenity_ids:    list[CatalogId] | None = Field(None, max_length=100)
+
+    _not_null = field_validator(
+        "title", "property_type", "operation_type", "price", "currency",
+        "province_id", "city", "status", "is_featured",
+        mode="before",
+    )(reject_explicit_null)
 
 
 # ── Response completo ─────────────────────────────────────────────────────────
@@ -236,15 +238,15 @@ class PropertyFilters(BaseModel):
     property_type:     PropertyType | None   = None
     price_min:         Decimal | None        = None
     price_max:         Decimal | None        = None
-    province_id:       int | None            = None
-    sector_id:         int | None            = None
-    bedrooms_min:      int | None            = Field(None, ge=0)
-    bathrooms_min:     int | None            = Field(None, ge=0)
-    parking_spots_min: int | None            = Field(None, ge=0)
+    province_id:       CatalogId | None = None
+    sector_id:         CatalogId | None = None
+    bedrooms_min:      int | None            = Field(None, ge=0, le=50)
+    bathrooms_min:     int | None            = Field(None, ge=0, le=50)
+    parking_spots_min: int | None            = Field(None, ge=0, le=50)
     area_min:          Decimal | None        = None
     area_max:          Decimal | None        = None
-    amenity_slugs:     list[str]             = Field(default=[])
+    amenity_slugs:     list[Text]            = Field(default_factory=list, max_length=100)
     is_featured:       bool | None           = None
-    page:              int                   = Field(1, ge=1)
+    page:              int                   = Field(1, ge=1, le=1_000_000)
     limit:             int                   = Field(20, ge=1, le=100)
     order_by:          str                   = "created_at_desc"

@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
+from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.core.config import get_settings
@@ -19,6 +20,7 @@ from src.api.middleware import (
     http_exception_handler,
     validation_exception_handler,
     unhandled_exception_handler,
+    database_exception_handler,
 )
 
 settings = get_settings()
@@ -89,6 +91,7 @@ def create_app() -> FastAPI:
     # Exception handlers
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
+    app.add_exception_handler(DBAPIError, database_exception_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)
 
     # Routers

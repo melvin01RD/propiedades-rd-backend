@@ -12,6 +12,7 @@ Endpoints:
 """
 
 import uuid
+from typing import Annotated
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -41,7 +42,7 @@ router = APIRouter(prefix="/properties", tags=["Propiedades"])
     summary="Listado de propiedades con filtros",
 )
 async def list_properties(
-    filters: PropertyFilters = Depends(),
+    filters: Annotated[PropertyFilters, Query()],
     db: AsyncSession = Depends(get_db),
 ):
     return await property_service.get_all(db, filters)
@@ -70,7 +71,7 @@ async def my_properties(
     summary="Mis propiedades en cualquier estado (panel)",
 )
 async def my_properties_page(
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=1_000_000),
     limit: int = Query(20, ge=1, le=100),
     status_filter: PropertyStatus | None = Query(None, alias="status"),
     db: AsyncSession = Depends(get_db),

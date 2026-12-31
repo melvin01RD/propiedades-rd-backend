@@ -1,31 +1,34 @@
 from __future__ import annotations
 import uuid
 from datetime import datetime
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from src.api.schemas.common import CatalogId, Text, optional_text, reject_explicit_null
 from src.persistence.models.property import PropertyType, OperationType
 
 
 class AlertFilters(BaseModel):
     operation_type: OperationType | None = None
     property_type:  PropertyType | None  = None
-    price_min:      float | None         = None
-    price_max:      float | None         = None
-    province_id:    int | None           = None
-    sector_id:      int | None           = None
-    bedrooms_min:   int | None           = None
-    bathrooms_min:  int | None           = None
-    amenity_slugs:  list[str]            = Field(default_factory=list)
+    price_min:      float | None         = Field(None, ge=0, allow_inf_nan=False)
+    price_max:      float | None         = Field(None, ge=0, allow_inf_nan=False)
+    province_id:    CatalogId | None = None
+    sector_id:      CatalogId | None = None
+    bedrooms_min:   int | None           = Field(None, ge=0, le=50)
+    bathrooms_min:  int | None           = Field(None, ge=0, le=50)
+    amenity_slugs:  list[Text]           = Field(default_factory=list, max_length=100)
 
 
 class AlertCreate(BaseModel):
-    name:    str | None  = Field(None, max_length=100)
+    name:    optional_text(100) = None
     filters: AlertFilters
 
 
 class AlertUpdate(BaseModel):
-    name:      str | None      = Field(None, max_length=100)
+    name:      optional_text(100) = None
     is_active: bool | None     = None
     filters:   AlertFilters | None = None
+
+    _not_null = field_validator("is_active", "filters", mode="before")(reject_explicit_null)
 
 
 class AlertResponse(BaseModel):

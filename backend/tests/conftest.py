@@ -49,3 +49,13 @@ def mock_db():
     db.commit = AsyncMock()
     db.rollback = AsyncMock()
     return db
+
+
+@pytest.fixture(autouse=True)
+def _clean_login_guard():
+    """Los intentos fallidos viven en memoria: que no pasen de un test a otro."""
+    from src.core.login_guard import login_guard
+
+    login_guard.clear()
+    yield
+    login_guard.clear()

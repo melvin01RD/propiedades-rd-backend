@@ -26,10 +26,14 @@ from src.api.schemas.property_schemas import (
     PropertyPageResponse, PropertyFilters,
     MyPropertyListItem, MyPropertyPageResponse,
     PropertyMapPoint, PropertyMapResponse,
+    SitemapEntry, SitemapResponse, ZoneCount,
 )
 
 # Más puntos no se distinguen en pantalla y harían pesada la respuesta
 MAX_MAP_POINTS = 500
+
+# Google acepta hasta 50,000 direcciones por archivo
+MAX_SITEMAP = 40_000
 
 # Datos que no existen en ese tipo: se borran aunque lleguen, ej. al cambiar de casa a terreno
 _ROOMS = ("bedrooms",)
@@ -72,6 +76,13 @@ class PropertyService:
             without_location=points.without_location,
         )
 
+    async def get_zones(self, db: AsyncSession) -> list[ZoneCount]:
+        return [ZoneCount.model_validate(row) for row in await property_repository.count_by_zone(db)]
+
+    async def get_sitemap(self, db: AsyncSession) -> SitemapResponse:
+        properties, agents = await property_repository.get_sitemap(db, MAX_SITEMAP)
+        return SitemapResponse(properties=[SitemapEntry.model_validate(p) for p in properties], agents=agents)
+
     def to_repo_filter(self, filters: PropertyFilters) -> PropertyFilter:
         return PropertyFilter(
             q=filters.q,
@@ -88,6 +99,7 @@ class PropertyService:
             parking_spots_min=filters.parking_spots_min,
             area_min=float(filters.area_min) if filters.area_min else None,
             area_max=float(filters.area_max) if filters.area_max else None,
+            agent_id=filters.agent_id,
             furnished=filters.furnished,
             maintenance_included=filters.maintenance_included,
             direct=filters.direct,
@@ -352,6 +364,7 @@ class PropertyService:
             role="agent" if is_agent else "owner",
             phone=publisher.phone or None,
             agency_name=(publisher.agency_name or None) if is_agent else None,
+            agent_id=publisher.id if is_agent else None,
         )
 
     def _can_edit(self, prop, user: User) -> bool:

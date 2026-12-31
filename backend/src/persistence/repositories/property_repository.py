@@ -59,6 +59,7 @@ class PropertyFilter:
     parking_spots_min: int | None = None
     area_min:         float | None = None
     area_max:         float | None = None
+    agent_id:             uuid.UUID | None = None
     furnished:            bool | None = None
     maintenance_included: bool | None = None
     direct:               bool | None = None  # True: publicada por su propietario
@@ -189,6 +190,23 @@ class PropertyRepository:
         items = (await db.execute(stmt)).all()
         matching, located = (await db.execute(count_stmt)).one()
         return MapPoints(items=list(items), total=located, without_location=matching - located)
+
+    async def count_by_zone(self, db: AsyncSession) -> list[Any]:
+        keys = (Property.province_id, Property.sector_id, Property.property_type, Property.operation_type)
+        stmt = (
+            select(*keys, func.count().label("count"))
+            .where(Property.status == PropertyStatus.active)
+            .group_by(*keys)
+        )
+        return list((await db.execute(stmt)).all())
+
+    async def get_sitemap(self, db: AsyncSession, limit: int) -> tuple[list[Any], list[uuid.UUID]]:
+        active = Property.status == PropertyStatus.active
+        properties = await db.execute(
+            select(Property.id, Property.updated_at).where(active).order_by(Property.updated_at.desc()).limit(limit)
+        )
+        agents = await db.scalars(select(Property.agent_id).where(active, Property.agent_id.is_not(None)).distinct())
+        return list(properties.all()), list(agents)
 
     async def get_by_id(self, db: AsyncSession, property_id: uuid.UUID) -> Property | None:
         stmt = (
@@ -378,6 +396,9 @@ class PropertyRepository:
 
         if filters.area_max is not None:
             c.append(Property.area_m2 <= filters.area_max)
+
+        if filters.agent_id is not None:
+            c.append(Property.agent_id == filters.agent_id)
 
         if filters.furnished is not None:
             c.append(Property.furnished == filters.furnished)

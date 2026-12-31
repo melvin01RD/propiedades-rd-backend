@@ -66,3 +66,14 @@ class OwnerProfileUpdate(BaseModel):
     phone: Phone = None
 
     _not_null = field_validator("first_name", "last_name", mode="before")(reject_explicit_null)
+
+
+class PublicAgentResponse(BaseModel):
+    """Página pública del agente. Sin correo: el contacto es por WhatsApp."""
+    id:             uuid.UUID
+    name:           str
+    agency_name:    str | None
+    license_number: str | None
+    bio:            str | None
+    phone:          str | None
+    avatar_url:     str | None

@@ -190,6 +190,7 @@ class PropertyContact(BaseModel):
     role:        Literal["agent", "owner"]
     phone:       str | None
     agency_name: str | None = None
+    agent_id:    uuid.UUID | None = None  # solo los agentes tienen página pública
 
 
 class PropertyDetailResponse(PropertyResponse):
@@ -276,6 +277,31 @@ class PropertyMapResponse(BaseModel):
     without_location: int  # cumplen los filtros pero no tienen punto
 
 
+# ── Zonas y mapa del sitio ─────────────────────────────────────────────────────
+
+class ZoneCount(BaseModel):
+    """Anuncios activos de una combinación; sector_id null: no indicaron sector."""
+    province_id:    int
+    sector_id:      int | None
+    property_type:  PropertyType
+    operation_type: OperationType
+    count:          int
+
+    model_config = {"from_attributes": True}
+
+
+class SitemapEntry(BaseModel):
+    id:         uuid.UUID
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class SitemapResponse(BaseModel):
+    properties: list[SitemapEntry]
+    agents:     list[uuid.UUID]  # con al menos un anuncio activo
+
+
 # ── Mis propiedades (panel del agente / propietario) ──────────────────────────
 
 class MyPropertyListItem(PropertyListItem):
@@ -319,6 +345,7 @@ class PropertyFilters(BaseModel):
     area_max:          Decimal | None        = None
     furnished:            bool | None         = None
     maintenance_included: bool | None         = None
+    agent_id:             uuid.UUID | None    = None
     direct:               bool | None         = Field(None, description="Publicada por su propietario, sin agente")
     amenity_slugs:     list[Text]            = Field(default_factory=list, max_length=100)
     is_featured:       bool | None           = None

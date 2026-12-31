@@ -1,3 +1,5 @@
+import uuid
+
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,6 +13,7 @@ from src.api.schemas.profile_schemas import (
     OwnerProfileCreate,
     OwnerProfileUpdate,
     OwnerProfileResponse,
+    PublicAgentResponse,
 )
 
 
@@ -62,3 +65,7 @@ async def update_owner_me(
     current_user: User = Depends(get_current_user),
 ) -> OwnerProfileResponse:
     return await ProfileService(db).update_owner_profile(data, current_user)
+
+
+async def get_public_agent(agent_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> PublicAgentResponse:
+    return await ProfileService(db).get_public_agent(agent_id)

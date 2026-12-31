@@ -333,7 +333,7 @@ class TestPublishAndVisibility:
         body = (await async_client.get(f"/properties/{prop['id']}")).json()
 
         assert body["contact"] == {
-            "name": "Test Owner", "role": "owner", "phone": "8095551234", "agency_name": None,
+            "name": "Test Owner", "role": "owner", "phone": "8095551234", "agency_name": None, "agent_id": None,
         }
         assert body["can_edit"] is False
 

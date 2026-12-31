@@ -33,6 +33,8 @@ from src.api.schemas.property_schemas import (
     PropertyPageResponse,
     PropertyFilters,
     PropertyMapResponse,
+    SitemapResponse,
+    ZoneCount,
     MyPropertyPageResponse,
 )
 
@@ -65,6 +67,22 @@ async def map_properties(
     db: AsyncSession = Depends(get_db),
 ):
     return await property_service.get_map(db, filters)
+
+
+# ── GET /properties/zones y /properties/sitemap ───────────────────────────────
+
+@router.get(
+    "/zones",
+    response_model=list[ZoneCount],
+    summary="Cuántos anuncios activos hay por zona, tipo y operación",
+)
+async def count_by_zone(db: AsyncSession = Depends(get_db)):
+    return await property_service.get_zones(db)
+
+
+@router.get("/sitemap", response_model=SitemapResponse, summary="Páginas públicas, para los buscadores")
+async def sitemap(db: AsyncSession = Depends(get_db)):
+    return await property_service.get_sitemap(db)
 
 
 # ── GET /properties/me ────────────────────────────────────────────────────────

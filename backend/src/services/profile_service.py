@@ -1,3 +1,5 @@
+import uuid
+
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +15,7 @@ from src.api.schemas.profile_schemas import (
     OwnerProfileCreate,
     OwnerProfileUpdate,
     OwnerProfileResponse,
+    PublicAgentResponse,
 )
 
 
@@ -29,6 +32,21 @@ class ProfileService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Tienes anuncios publicados: puedes cambiar tu WhatsApp, pero no quitarlo",
             )
+
+    async def get_public_agent(self, agent_id: uuid.UUID) -> PublicAgentResponse:
+        """Solo agentes con anuncios activos: los demás no han hecho nada público."""
+        agent = await agent_repository.get_public(self.db, agent_id)
+        if agent is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agente no encontrado")
+        return PublicAgentResponse(
+            id=agent.id,
+            name=f"{agent.first_name} {agent.last_name}".strip(),
+            agency_name=agent.agency_name or None,
+            license_number=agent.license_number or None,
+            bio=agent.bio or None,
+            phone=agent.phone or None,
+            avatar_url=agent.avatar_url or None,
+        )
 
     # ── Agent ──────────────────────────────────────────────────────────────
 

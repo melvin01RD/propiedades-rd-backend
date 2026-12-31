@@ -1,22 +1,27 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
-from jose import JWTError, jwt
-from passlib.context import CryptContext
+
+import bcrypt
+import jwt
 
 from src.core.config import get_settings
 
 settings = get_settings()
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+# bcrypt solo usa los primeros 72 bytes
+BCRYPT_MAX_BYTES = 72
 
 
 def hash_password(password: str) -> str:
-    return pwd_context.hash(password)
+    return bcrypt.hashpw(password.encode()[:BCRYPT_MAX_BYTES], bcrypt.gensalt()).decode()
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return pwd_context.verify(plain_password, hashed_password)
+    try:
+        return bcrypt.checkpw(plain_password.encode()[:BCRYPT_MAX_BYTES], hashed_password.encode())
+    except ValueError:  # hash dañado en la DB
+        return False
 
 
 def create_access_token(
@@ -48,4 +53,8 @@ def create_refresh_token(subject: str | Any, expires_delta: timedelta | None = N
 
 
 def decode_token(token: str) -> dict:
-    return jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
+    """Lanza jwt.PyJWTError si el token es inválido o venció."""
+    return jwt.decode(
+        token, settings.secret_key, algorithms=[settings.algorithm],
+        options={"require": ["sub", "exp", "type"]},
+    )

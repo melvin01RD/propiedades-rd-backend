@@ -41,3 +41,6 @@ secrets/
 *.log
 logs/
 .env.testing
+
+# Copias manuales: para eso está Git
+*.bak

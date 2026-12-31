@@ -198,7 +198,7 @@ class PropertyService:
     async def _validate_catalogs(self, db: AsyncSession, payload: dict, prop=None) -> None:
         """Provincia, sector y amenidades deben existir y ser coherentes entre sí."""
         def invalid(detail: str) -> HTTPException:
-            return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=detail)
+            return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=detail)
 
         if "province_id" in payload and not await property_repository.province_exists(
             db, payload["province_id"]

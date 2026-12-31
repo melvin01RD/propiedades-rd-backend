@@ -91,11 +91,11 @@ class TestCreateProperty:
         assert "province" in body
 
     @pytest.mark.asyncio
-    async def test_create_without_auth_returns_403(self, async_client):
-        """Sin token retorna 403."""
+    async def test_create_without_auth_returns_401(self, async_client):
+        """Sin token retorna 401."""
         resp = await async_client.post("/properties", json=PROPERTY_PAYLOAD)
 
-        assert resp.status_code == 403
+        assert resp.status_code == 401
 
     @pytest.mark.asyncio
     async def test_create_missing_required_field_returns_422(self, async_client, owner_headers):
@@ -195,14 +195,14 @@ class TestUpdateProperty:
         assert resp.status_code == 403
 
     @pytest.mark.asyncio
-    async def test_update_without_auth_returns_403(self, async_client, test_property):
-        """Sin token retorna 403."""
+    async def test_update_without_auth_returns_401(self, async_client, test_property):
+        """Sin token retorna 401."""
         resp = await async_client.put(
             f"/properties/{test_property['id']}",
             json={"title": "Sin auth"},
         )
 
-        assert resp.status_code == 403
+        assert resp.status_code == 401
 
 
 # ── DELETE /properties/{id} ───────────────────────────────────────
@@ -228,11 +228,11 @@ class TestDeleteProperty:
         assert resp.status_code == 403
 
     @pytest.mark.asyncio
-    async def test_delete_without_auth_returns_403(self, async_client, test_property):
-        """Sin token retorna 403."""
+    async def test_delete_without_auth_returns_401(self, async_client, test_property):
+        """Sin token retorna 401."""
         resp = await async_client.delete(f"/properties/{test_property['id']}")
 
-        assert resp.status_code == 403
+        assert resp.status_code == 401
 
 
 # ── GET /properties/mine ──────────────────────────────────────────
@@ -295,7 +295,7 @@ class TestMyPropertiesPage:
 
     @pytest.mark.asyncio
     async def test_requires_auth(self, async_client):
-        assert (await async_client.get("/properties/mine")).status_code == 403
+        assert (await async_client.get("/properties/mine")).status_code == 401
 
 
 # ── Publicar, contacto y visibilidad ──────────────────────────────

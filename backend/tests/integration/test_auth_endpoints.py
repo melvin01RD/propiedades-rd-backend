@@ -131,11 +131,11 @@ class TestMe:
         assert body["role"] == "owner"
 
     @pytest.mark.asyncio
-    async def test_me_without_token_returns_403(self, async_client):
-        """Sin token retorna 403 (HTTPBearer requiere Authorization header)."""
+    async def test_me_without_token_returns_401(self, async_client):
+        """Sin token retorna 401 (HTTPBearer requiere Authorization header)."""
         resp = await async_client.get("/auth/me")
 
-        assert resp.status_code == 403
+        assert resp.status_code == 401
 
     @pytest.mark.asyncio
     async def test_me_with_invalid_token_returns_401(self, async_client):
@@ -202,3 +202,29 @@ class TestSession:
 
         reused = await async_client.post("/auth/refresh", headers={"Cookie": f"refresh_token={token}"})
         assert reused.status_code == 401
+
+    @pytest.mark.asyncio
+    async def test_store_down_keeps_session(self, async_client):
+        """Con Redis caído: login funciona y refresh responde 503, no 401."""
+        from src.core.store import StoreUnavailable, set_store
+
+        class DownStore:
+            async def _fail(self, *args):
+                raise StoreUnavailable
+            increment = peek = add_once = delete = _fail
+
+        await async_client.post("/auth/register", json=register_payload())
+        set_store(DownStore())
+        resp = await async_client.post("/auth/login", json=login_payload())
+        assert resp.status_code == 200
+        resp = await async_client.post(
+            "/auth/refresh", headers={"Cookie": f"refresh_token={refresh_cookie(resp)}"}
+        )
+        assert resp.status_code == 503
+
+    @pytest.mark.asyncio
+    async def test_access_token_is_not_a_refresh_token(self, async_client):
+        access = (await async_client.post("/auth/register", json=register_payload())).json()["access_token"]
+        for token in (access, "basura", ""):
+            resp = await async_client.post("/auth/refresh", headers={"Cookie": f"refresh_token={token}"})
+            assert resp.status_code == 401

@@ -8,6 +8,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.core.config import get_settings
 from src.core.database import engine
+from src.core.store import connect_store, get_store
 from src.api.routes.auth_router import router as auth_router
 from src.api.routes.catalog_router import router as catalog_router
 from src.api.routes.property_router import router as property_router
@@ -35,9 +36,15 @@ logging.basicConfig(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    for name in settings.leaked_keys:
+        logging.getLogger("propiedades_rd.security").warning(
+            f"⚠ {name} usa una clave que estuvo publicada en GitHub. Cámbiala hoy."
+        )
     async with engine.begin() as conn:
         await conn.run_sync(lambda c: None)
+    await connect_store(settings)
     yield
+    await get_store().close()
     await engine.dispose()
 
 
@@ -46,6 +53,7 @@ def create_app() -> FastAPI:
         title="Propiedades RD API",
         description="API REST para plataforma inmobiliaria de República Dominicana",
         version="0.2.0",
+        openapi_url="/openapi.json" if settings.debug else None,
         docs_url="/docs" if settings.debug else None,
         redoc_url="/redoc" if settings.debug else None,
         lifespan=lifespan,

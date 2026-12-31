@@ -33,6 +33,8 @@ class PropertyService:
         self, db: AsyncSession, filters: PropertyFilters
     ) -> PropertyPageResponse:
         repo_filter = PropertyFilter(
+            q=filters.q,
+            currency=filters.currency,
             operation_type=filters.operation_type,
             property_type=filters.property_type,
             price_min=float(filters.price_min) if filters.price_min else None,

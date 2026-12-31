@@ -234,10 +234,12 @@ class MyPropertyPageResponse(BaseModel):
 # ── Query params (filtros) ─────────────────────────────────────────────────────
 
 class PropertyFilters(BaseModel):
+    q:                 optional_text(100)    = None
     operation_type:    OperationType | None  = None
     property_type:     PropertyType | None   = None
     price_min:         Decimal | None        = None
     price_max:         Decimal | None        = None
+    currency:          Currency | None       = None
     province_id:       CatalogId | None = None
     sector_id:         CatalogId | None = None
     bedrooms_min:      int | None            = Field(None, ge=0, le=50)

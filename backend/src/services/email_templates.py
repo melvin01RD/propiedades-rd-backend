@@ -126,7 +126,7 @@ def _thumbnail(prop: Property) -> str:
 
 def search_link(filters: dict) -> str:
     params = [
-        (key, str(item))
+        (key, str(item).lower() if isinstance(item, bool) else str(item))
         for key, value in filters.items()
         for item in (value if isinstance(value, list) else [value])
     ]

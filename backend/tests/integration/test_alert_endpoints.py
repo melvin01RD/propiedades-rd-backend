@@ -37,7 +37,7 @@ async def other_user_headers(async_client, db_session):
     result = await db_session.execute(select(User).where(User.email == email))
     user = result.scalar_one()
 
-    owner = Owner(user=user, first_name="Other", last_name="Alert")
+    owner = Owner(user=user, first_name="Other", last_name="Alert", phone="809-555-0100")
     db_session.add(owner)
     await db_session.flush()
 

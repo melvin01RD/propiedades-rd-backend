@@ -30,7 +30,11 @@ class AuthService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def register(self, data: RegisterRequest) -> TokenResponse:
+    async def register(self, data: RegisterRequest) -> tuple[TokenResponse, str]:
+        """
+        Retorna (TokenResponse, refresh_token), igual que login: el usuario
+        queda con sesión completa al registrarse.
+        """
         existing = await user_repository.get_by_email(self.db, data.email)
         if existing:
             raise HTTPException(
@@ -45,8 +49,9 @@ class AuthService:
             role=data.role,
         )
 
-        access_token = create_access_token(str(user.id))
-        return TokenResponse(access_token=access_token)
+        access_token = create_access_token(str(user.id), role=user.role.value)
+        refresh_token = create_refresh_token(str(user.id))
+        return TokenResponse(access_token=access_token), refresh_token
 
     async def login(self, data: LoginRequest) -> tuple[TokenResponse, str]:
         """
@@ -66,11 +71,11 @@ class AuthService:
                 detail="Account disabled",
             )
 
-        access_token = create_access_token(str(user.id))
+        access_token = create_access_token(str(user.id), role=user.role.value)
         refresh_token = create_refresh_token(str(user.id))
         return TokenResponse(access_token=access_token), refresh_token
 
-    async def refresh(self, data: RefreshRequest) -> TokenResponse:
+    async def refresh(self, data: RefreshRequest) -> tuple[TokenResponse, str]:
         credentials_exception = HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Refresh token inválido o expirado",
@@ -95,7 +100,7 @@ class AuthService:
 
         # Rotación: invalida el refresh token usado, emite uno nuevo
         _blacklist_token(data.refresh_token)
-        new_access_token = create_access_token(str(user.id))
+        new_access_token = create_access_token(str(user.id), role=user.role.value)
         new_refresh_token = create_refresh_token(str(user.id))
         return TokenResponse(access_token=new_access_token), new_refresh_token
 

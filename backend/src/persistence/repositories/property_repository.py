@@ -9,6 +9,8 @@ Métodos:
     soft_delete(db, id)         → bool
     get_by_agent(db, agent_id)  → list[Property]
     get_by_owner(db, owner_id)  → list[Property]
+    get_by_publisher(db, ...)   → Page[Property] en cualquier status
+    count_by_status(db, ...)    → dict[PropertyStatus, int]
 """
 
 import uuid
@@ -170,6 +172,51 @@ class PropertyRepository:
         result = await db.execute(stmt)
         return list(result.scalars().all())
 
+    async def get_by_publisher(
+        self,
+        db: AsyncSession,
+        *,
+        agent_id: uuid.UUID | None = None,
+        owner_id: uuid.UUID | None = None,
+        status: PropertyStatus | None = None,
+        page: int = 1,
+        limit: int = 20,
+    ) -> Page:
+        """Propiedades de un publicador en cualquier status (borradores y pausadas incluidas)."""
+        conditions = [self._publisher_condition(agent_id, owner_id)]
+        if status is not None:
+            conditions.append(Property.status == status)
+
+        stmt = (
+            select(Property)
+            .where(and_(*conditions))
+            .options(*self._EAGER)
+            # id desempata: sin él, la paginación puede repetir u omitir filas
+            .order_by(Property.created_at.desc(), Property.id)
+            .offset((page - 1) * limit)
+            .limit(limit)
+        )
+        count_stmt = select(func.count()).select_from(Property).where(and_(*conditions))
+
+        results = await db.execute(stmt)
+        total = await db.scalar(count_stmt)
+        return Page(items=list(results.scalars().all()), total=total or 0, page=page, limit=limit)
+
+    async def count_by_status(
+        self,
+        db: AsyncSession,
+        *,
+        agent_id: uuid.UUID | None = None,
+        owner_id: uuid.UUID | None = None,
+    ) -> dict[PropertyStatus, int]:
+        stmt = (
+            select(Property.status, func.count())
+            .where(self._publisher_condition(agent_id, owner_id))
+            .group_by(Property.status)
+        )
+        found = {row[0]: row[1] for row in (await db.execute(stmt)).all()}
+        return {s: found.get(s, 0) for s in PropertyStatus}
+
     # ── Escritura ──────────────────────────────────────────────────────────────
 
     async def create(self, db: AsyncSession, data: dict) -> Property:
@@ -221,6 +268,13 @@ class PropertyRepository:
         return True
 
     # ── Helpers privados ───────────────────────────────────────────────────────
+
+    def _publisher_condition(self, agent_id: uuid.UUID | None, owner_id: uuid.UUID | None):
+        if (agent_id is None) == (owner_id is None):
+            raise ValueError("Se requiere agent_id u owner_id, exactamente uno")
+        if agent_id is not None:
+            return Property.agent_id == agent_id
+        return Property.owner_id == owner_id
 
     def _build_conditions(self, filters: PropertyFilter) -> list:
         """Construye la lista de condiciones WHERE de forma dinámica."""

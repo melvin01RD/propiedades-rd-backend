@@ -7,14 +7,16 @@ Endpoints:
     GET    /properties/{id}         → detalle
     PUT    /properties/{id}         → actualizar
     DELETE /properties/{id}         → soft delete (status → inactive)
-    GET    /properties/me           → mis propiedades (agente u owner autenticado)
+    GET    /properties/me           → mis propiedades activas (agente u owner autenticado)
+    GET    /properties/mine         → panel: mis propiedades en cualquier status, paginado
 """
 
 import uuid
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.dependencies import get_db, get_current_user
+from src.persistence.models.property import PropertyStatus
 from src.persistence.models.user import User, UserRole
 from src.services.property_service import property_service
 from src.api.schemas.property_schemas import (
@@ -24,6 +26,7 @@ from src.api.schemas.property_schemas import (
     PropertyListItem,
     PropertyPageResponse,
     PropertyFilters,
+    MyPropertyPageResponse,
 )
 
 router = APIRouter(prefix="/properties", tags=["Propiedades"])
@@ -55,6 +58,26 @@ async def my_properties(
     current_user: User = Depends(get_current_user),
 ):
     return await property_service.get_my_properties(db, current_user)
+
+
+# ── GET /properties/mine ──────────────────────────────────────────────────────
+# Debe ir antes de /{property_id}: si no, "mine" se interpreta como un UUID.
+
+@router.get(
+    "/mine",
+    response_model=MyPropertyPageResponse,
+    summary="Mis propiedades en cualquier estado (panel)",
+)
+async def my_properties_page(
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+    status_filter: PropertyStatus | None = Query(None, alias="status"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return await property_service.get_my_properties_page(
+        db, current_user, page=page, limit=limit, status_filter=status_filter
+    )
 
 
 # ── GET /properties/{id} ───────────────────────────────────────────────────────

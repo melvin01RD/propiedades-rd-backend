@@ -10,6 +10,7 @@ Schemas de propiedades:
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 from src.persistence.models.property import (
@@ -53,8 +54,18 @@ class PropertyCreate(BaseModel):
     city:           str             = Field(..., min_length=2, max_length=100)
     address:        str | None      = Field(None, max_length=255)
 
+    # Se crea como borrador salvo que se pida publicarla de una vez
+    status:         PropertyStatus  = PropertyStatus.draft
+
     # IDs de amenidades a asociar
     amenity_ids:    list[int]       = Field(default_factory=list)
+
+    @field_validator("status")
+    @classmethod
+    def status_must_be_initial(cls, v: PropertyStatus) -> PropertyStatus:
+        if v not in (PropertyStatus.draft, PropertyStatus.active):
+            raise ValueError("Una propiedad nueva solo puede ser borrador o activa")
+        return v
 
     @field_validator("price")
     @classmethod
@@ -124,6 +135,21 @@ class PropertyResponse(BaseModel):
     amenities:      list[AmenityResponse]
 
     model_config = {"from_attributes": True}
+
+
+# ── Detalle: agrega contacto y permisos ───────────────────────────────────────
+
+class PropertyContact(BaseModel):
+    """Datos públicos de quien publica."""
+    name:        str
+    role:        Literal["agent", "owner"]
+    phone:       str | None
+    agency_name: str | None = None
+
+
+class PropertyDetailResponse(PropertyResponse):
+    contact:  PropertyContact | None = None
+    can_edit: bool                   = False
 
 
 # ── Item en listado (más ligero, sin descripción larga) ───────────────────────

@@ -15,7 +15,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.dependencies import get_db, get_current_user
+from src.core.dependencies import get_db, get_current_user, get_optional_user
 from src.persistence.models.property import PropertyStatus
 from src.persistence.models.user import User, UserRole
 from src.services.property_service import property_service
@@ -23,6 +23,7 @@ from src.api.schemas.property_schemas import (
     PropertyCreate,
     PropertyUpdate,
     PropertyResponse,
+    PropertyDetailResponse,
     PropertyListItem,
     PropertyPageResponse,
     PropertyFilters,
@@ -84,14 +85,15 @@ async def my_properties_page(
 
 @router.get(
     "/{property_id}",
-    response_model=PropertyResponse,
+    response_model=PropertyDetailResponse,
     summary="Detalle de una propiedad",
 )
 async def get_property(
     property_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
+    viewer: User | None = Depends(get_optional_user),
 ):
-    return await property_service.get_by_id(db, property_id)
+    return await property_service.get_detail(db, property_id, viewer)
 
 
 # ── POST /properties ───────────────────────────────────────────────────────────

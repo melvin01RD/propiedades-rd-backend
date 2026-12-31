@@ -145,7 +145,11 @@ class PropertyRepository:
         stmt = (
             select(Property)
             .where(Property.id == property_id)
-            .options(*self._EAGER)
+            .options(
+                *self._EAGER,
+                selectinload(Property.agent),
+                selectinload(Property.owner),
+            )
         )
         result = await db.execute(stmt)
         return result.scalar_one_or_none()

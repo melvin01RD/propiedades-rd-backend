@@ -19,6 +19,7 @@ from src.persistence.repositories.property_repository import (
 )
 from src.api.schemas.property_schemas import (
     PropertyCreate, PropertyUpdate, PropertyListItem,
+    PropertyContact, PropertyDetailResponse,
     PropertyPageResponse, PropertyFilters,
     MyPropertyListItem, MyPropertyPageResponse,
 )
@@ -70,6 +71,28 @@ class PropertyService:
                 detail="Propiedad no encontrada",
             )
         return prop
+
+    async def get_detail(
+        self, db: AsyncSession, property_id: uuid.UUID, viewer: User | None
+    ) -> PropertyDetailResponse:
+        """
+        Detalle público. Borradores y pausadas solo las ve quien puede editarlas;
+        para los demás no existen (404, no 403, para no revelar que están ahí).
+        """
+        prop = await self.get_by_id(db, property_id)
+        can_edit = viewer is not None and self._can_edit(prop, viewer)
+
+        hidden = prop.status in (PropertyStatus.draft, PropertyStatus.inactive)
+        if hidden and not can_edit:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Propiedad no encontrada",
+            )
+
+        detail = PropertyDetailResponse.model_validate(prop)
+        detail.can_edit = can_edit
+        detail.contact = self._contact(prop)
+        return detail
 
     async def get_my_properties(
         self, db: AsyncSession, current_user: User
@@ -194,6 +217,25 @@ class PropertyService:
                     detail="Admin debe especificar agent_id u owner_id al crear una propiedad",
                 )
         return payload
+
+    def _contact(self, prop) -> PropertyContact | None:
+        publisher = prop.agent or prop.owner
+        if publisher is None:
+            return None
+        is_agent = prop.agent is not None
+        return PropertyContact(
+            name=f"{publisher.first_name} {publisher.last_name}".strip(),
+            role="agent" if is_agent else "owner",
+            phone=publisher.phone or None,
+            agency_name=(publisher.agency_name or None) if is_agent else None,
+        )
+
+    def _can_edit(self, prop, user: User) -> bool:
+        try:
+            self._assert_owner(prop, user)
+        except HTTPException:
+            return False
+        return True
 
     def _assert_owner(self, prop, current_user: User) -> None:
         """Verifica que el usuario sea dueño de la propiedad o admin."""

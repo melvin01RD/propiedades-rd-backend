@@ -88,6 +88,6 @@ class Property(Base):
     owner: Mapped["Owner"] = relationship("Owner", back_populates="properties")
     province: Mapped["Province"] = relationship("Province", back_populates="properties")
     sector: Mapped["Sector | None"] = relationship("Sector", back_populates="properties")
-    images: Mapped[list["PropertyImage"]] = relationship("PropertyImage", back_populates="property", cascade="all, delete-orphan")
+    images: Mapped[list["PropertyImage"]] = relationship("PropertyImage", back_populates="property", cascade="all, delete-orphan", order_by="PropertyImage.sort_order")
     favorited_by: Mapped[list["Favorite"]] = relationship("Favorite", back_populates="property", cascade="all, delete-orphan")
     amenities: Mapped[list["Amenity"]] = relationship("Amenity", secondary="property_amenities", back_populates="properties")

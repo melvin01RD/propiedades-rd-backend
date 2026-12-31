@@ -12,6 +12,7 @@ from src.core.store import connect_store, get_store
 from src.api.routes.auth_router import router as auth_router
 from src.api.routes.catalog_router import router as catalog_router
 from src.api.routes.property_router import router as property_router
+from src.api.routes.image_router import router as image_router
 from src.api.routes.favorite_router import router as favorite_router
 from src.api.routes.alert_router import router as alert_router
 from src.api.routes.profile_router import agents_router, owners_router
@@ -71,6 +72,10 @@ def create_app() -> FastAPI:
                 "description": "Gestión completa de propiedades inmobiliarias",
             },
             {
+                "name": "Fotos",
+                "description": "Fotos de una propiedad, guardadas en Cloudinary",
+            },
+            {
                 "name": "Favoritos",
                 "description": "Gestión de propiedades guardadas por el usuario",
             },
@@ -106,6 +111,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(catalog_router)
     app.include_router(property_router)
+    app.include_router(image_router)
     app.include_router(favorite_router)
     app.include_router(alert_router)
     app.include_router(agents_router)

@@ -1,3 +1,5 @@
+from sqlalchemy.orm import configure_mappers
+
 from src.persistence.models.user import User, UserRole
 from src.persistence.models.agent import Agent
 from src.persistence.models.owner import Owner
@@ -25,3 +27,7 @@ __all__ = [
     "Favorite",
     "Alert",
 ]
+
+# Crea ya User.owner y User.agent. Si no, existen solo después de la primera
+# consulta, y un script que empiece por ellos falla.
+configure_mappers()

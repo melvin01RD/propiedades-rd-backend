@@ -14,6 +14,14 @@ class PropertyType(str, enum.Enum):
     apartment  = "apartment"
     commercial = "commercial"
     villa      = "villa"
+    penthouse  = "penthouse"
+    townhouse  = "townhouse"
+    room       = "room"
+    land       = "land"
+    farm       = "farm"
+    office     = "office"
+    warehouse  = "warehouse"
+    building   = "building"
 
 
 class OperationType(str, enum.Enum):
@@ -67,6 +75,13 @@ class Property(Base):
     floors: Mapped[int | None] = mapped_column(SmallInteger)
     year_built: Mapped[int | None] = mapped_column(SmallInteger)
 
+    furnished: Mapped[bool | None] = mapped_column(Boolean)  # None: sin especificar
+
+    # Mantenimiento mensual: incluido, con monto, o sin especificar
+    maintenance_included: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    maintenance_fee: Mapped[float | None] = mapped_column(Numeric(15, 2))
+    maintenance_currency: Mapped[Currency] = mapped_column(SAEnum(Currency, name="currency"), default=Currency.DOP, server_default="DOP", nullable=False)
+
     # Ubicación — province/sector como FK a catálogos
     country: Mapped[str] = mapped_column(String(100), default="República Dominicana", nullable=False)
     province_id: Mapped[int] = mapped_column(ForeignKey("provinces.id"), nullable=False)
@@ -97,3 +112,8 @@ class Property(Base):
     images: Mapped[list["PropertyImage"]] = relationship("PropertyImage", back_populates="property", cascade="all, delete-orphan", order_by="PropertyImage.sort_order")
     favorited_by: Mapped[list["Favorite"]] = relationship("Favorite", back_populates="property", cascade="all, delete-orphan")
     amenities: Mapped[list["Amenity"]] = relationship("Amenity", secondary="property_amenities", back_populates="properties")
+
+    @property
+    def is_direct(self) -> bool:
+        """La publica su propietario, sin agente."""
+        return self.owner_id is not None

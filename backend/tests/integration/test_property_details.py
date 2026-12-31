@@ -66,7 +66,7 @@ async def test_furnished_and_direct_filters(async_client, db_session, publish):
     email = f"agente_{uuid.uuid4().hex[:8]}@test.com"
     resp = await async_client.post("/auth/register", json={"email": email, "password": "Integration123!", "role": "agent"})
     user = (await db_session.execute(select(User).where(User.email == email))).scalar_one()
-    db_session.add(Agent(user=user, first_name="A", last_name="G"))
+    db_session.add(Agent(user=user, first_name="A", last_name="G", phone="809-555-0100"))
     await db_session.flush()
     agent = {"Authorization": f"Bearer {resp.json()['access_token']}"}
 

@@ -27,7 +27,7 @@ async def owner_headers(async_client, db_session):
     result = await db_session.execute(select(User).where(User.email == email))
     user = result.scalar_one()
 
-    owner = Owner(user=user, first_name="Fav", last_name="Owner")
+    owner = Owner(user=user, first_name="Fav", last_name="Owner", phone="809-555-0100")
     db_session.add(owner)
     await db_session.flush()
 
@@ -72,7 +72,7 @@ async def second_user_headers(async_client, db_session):
     result = await db_session.execute(select(User).where(User.email == email))
     user = result.scalar_one()
 
-    owner = Owner(user=user, first_name="Second", last_name="User")
+    owner = Owner(user=user, first_name="Second", last_name="User", phone="809-555-0100")
     db_session.add(owner)
     await db_session.flush()
 

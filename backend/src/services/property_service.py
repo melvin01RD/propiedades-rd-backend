@@ -204,6 +204,8 @@ class PropertyService:
     ):
         payload = data.model_dump()
         payload = self._assign_publisher(payload, current_user)
+        if payload["status"] == PropertyStatus.active:
+            self._assert_reachable(current_user.agent or current_user.owner)
         await self._validate_catalogs(db, payload)
         self._clear_not_applicable(payload)
         self._set_location(payload)
@@ -224,6 +226,9 @@ class PropertyService:
 
         payload = data.model_dump(exclude_unset=True)
         self._assert_can_feature(prop, payload, current_user)
+        # Solo al publicar: los anuncios que ya estaban activos se pueden seguir editando
+        if payload.get("status") == PropertyStatus.active and prop.status != PropertyStatus.active:
+            self._assert_reachable(prop.agent or prop.owner)
         await self._validate_catalogs(db, payload, prop)
         self._clear_not_applicable(payload, prop)
         self._fix_maintenance(payload)
@@ -292,6 +297,14 @@ class PropertyService:
     def _mark_published(self, payload: dict, prop=None) -> None:
         if payload.get("status") == PropertyStatus.active and (prop is None or prop.published_at is None):
             payload["published_at"] = datetime.now(timezone.utc)
+
+    def _assert_reachable(self, publisher) -> None:
+        """Un anuncio sin teléfono no sirve: nadie podría contactar a quien publica."""
+        if publisher is not None and not publisher.phone:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Agrega tu WhatsApp en Mi perfil antes de publicar",
+            )
 
     def _assert_can_feature(self, prop, payload: dict, current_user: User) -> None:
         wanted = payload.get("is_featured", prop.is_featured)

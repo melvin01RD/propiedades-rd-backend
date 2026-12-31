@@ -174,6 +174,7 @@ class PropertyResponse(BaseModel):
 
     status:         PropertyStatus
     is_featured:    bool
+    published_at:   datetime | None
 
     images:         list[PropertyImageEmbed]
     amenities:      list[AmenityResponse]
@@ -212,6 +213,7 @@ class PropertyListItem(BaseModel):
     sector:         SectorResponse | None
     is_featured:    bool
     is_direct:      bool
+    published_at:   datetime | None
     cover_image:    str | None      = None  # URL de la imagen portada
 
     model_config = {"from_attributes": True}
@@ -235,6 +237,7 @@ class PropertyListItem(BaseModel):
             sector=prop.sector,
             is_featured=prop.is_featured,
             is_direct=prop.is_direct,
+            published_at=prop.published_at,
             cover_image=cover,
         )
 

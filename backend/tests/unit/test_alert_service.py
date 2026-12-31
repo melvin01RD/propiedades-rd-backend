@@ -41,6 +41,7 @@ class TestCreate:
         alert = make_alert(mock_user.id)
 
         with patch("src.services.alert_service.alert_repository") as mock_repo:
+            mock_repo.count_by_user = AsyncMock(return_value=0)
             mock_repo.create = AsyncMock(return_value=alert)
 
             service = AlertService()
@@ -58,6 +59,7 @@ class TestCreate:
         data = make_create_data()
 
         with patch("src.services.alert_service.alert_repository") as mock_repo:
+            mock_repo.count_by_user = AsyncMock(return_value=0)
             mock_repo.create = AsyncMock(return_value=alert)
 
             service = AlertService()

@@ -41,6 +41,10 @@ async def lifespan(app: FastAPI):
         logging.getLogger("propiedades_rd.security").warning(
             f"⚠ {name} usa una clave que estuvo publicada en GitHub. Cámbiala hoy."
         )
+    if settings.is_production and not settings.can_send_email:
+        logging.getLogger("propiedades_rd.email").warning(
+            "⚠ Falta RESEND_API_KEY: nadie podrá recuperar su contraseña ni recibirá alertas."
+        )
     async with engine.begin() as conn:
         await conn.run_sync(lambda c: None)
     await connect_store(settings)

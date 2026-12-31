@@ -33,7 +33,8 @@ class TestRegister:
             mock_repo.create = AsyncMock(return_value=mock_user)
 
             service = AuthService(mock_db)
-            result, refresh_token = await service.register(make_register_data())
+            user = await service.register(make_register_data())
+            result, refresh_token = service.start_session(user)
 
             assert result.access_token == "token123"
             assert result.token_type == "bearer"

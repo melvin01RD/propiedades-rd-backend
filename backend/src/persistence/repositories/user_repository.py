@@ -1,6 +1,7 @@
 import uuid
+from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import selectinload
 
 from src.persistence.models.user import User
@@ -35,6 +36,27 @@ class UserRepository:
         await db.flush()
         await db.refresh(user)
         return user
+
+    async def change_password(
+        self, db: AsyncSession, user_id: uuid.UUID, password_hash: str, version: int
+    ) -> str | None:
+        """
+        Cambia la contraseña solo si nadie la cambió antes con esa misma versión, y
+        cierra las sesiones. Retorna el correo, o None si el enlace ya se usó.
+        """
+        now = datetime.now(timezone.utc)
+        return await db.scalar(
+            update(User)
+            .where(User.id == user_id, User.token_version == version, User.is_active)
+            .values(
+                password_hash=password_hash,
+                token_version=User.token_version + 1,
+                # Abrió un enlace que llegó a ese correo: queda confirmado
+                email_verified_at=func.coalesce(User.email_verified_at, now),
+                updated_at=now,
+            )
+            .returning(User.email)
+        )
 
 
 user_repository = UserRepository()

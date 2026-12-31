@@ -39,8 +39,12 @@ class Settings(BaseSettings):
     # Cloudinary
     cloudinary_url: str = ""
 
-    # Resend
+    # Resend. Sin dominio propio solo se puede enviar desde onboarding@resend.dev
+    # y únicamente al correo dueño de la cuenta.
     resend_api_key: str = ""
+    email_from: str = "PropiedadesRD <onboarding@resend.dev>"
+    # Base de los enlaces que van en los correos
+    frontend_url: str = "http://localhost:3000"
 
     # CORS
     allowed_origins: list[str] = ["http://localhost:3000"]
@@ -48,6 +52,11 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment.lower() == "production"
+
+    @property
+    def can_send_email(self) -> bool:
+        # re_your_key_here era el valor de ejemplo del .env
+        return self.resend_api_key not in ("", "re_your_key_here")
 
     @property
     def leaked_keys(self) -> list[str]:
@@ -78,6 +87,8 @@ class Settings(BaseSettings):
             problems.append("DEBUG debe ser false")
         if not self.frontend_secret:
             problems.append("falta FRONTEND_SECRET")
+        if not self.frontend_url.startswith("https://"):
+            problems.append("FRONTEND_URL debe ser la dirección https del sitio")
         if self.leaked_keys:
             problems.append(f"clave publicada en GitHub en: {', '.join(self.leaked_keys)}")
         if problems:

@@ -13,6 +13,7 @@ GOOD = {
     "environment": "production",
     "debug": False,
     "frontend_secret": "f" * 32,
+    "frontend_url": "https://propiedades.example",
 }
 
 
@@ -27,6 +28,7 @@ def test_valid_production_settings():
 @pytest.mark.parametrize("bad, message", [
     ({"debug": True}, "DEBUG"),
     ({"frontend_secret": ""}, "FRONTEND_SECRET"),
+    ({"frontend_url": "http://localhost:3000"}, "FRONTEND_URL"),
     ({"secret_key": "corta"}, "SECRET_KEY"),
     ({"secret_key": ""}, "SECRET_KEY"),
 ])

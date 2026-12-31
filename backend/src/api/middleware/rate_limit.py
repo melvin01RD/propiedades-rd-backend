@@ -17,12 +17,16 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     Límites:
     - /auth/register: 5 requests / 60s por IP
     - /auth/login: 10 requests / 60s por IP
+    - /auth/forgot-password: 5 requests / 60s por IP
+    - /auth/reset-password: 10 requests / 60s por IP
     - Global: 100 requests / 60s por IP
     """
 
     LIMITS = {
         "/auth/register": (5, 60),
         "/auth/login": (10, 60),
+        "/auth/forgot-password": (5, 60),
+        "/auth/reset-password": (10, 60),
     }
     GLOBAL_LIMIT = (100, 60)
 

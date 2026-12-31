@@ -44,7 +44,8 @@ async def get_current_user(
         raise credentials_exception
 
     user = await user_repository.get_by_id(db, uuid.UUID(user_id))
-    if user is None or not user.is_active:
+    # ver cambia al restablecer la contraseña; los tokens anteriores no lo traen
+    if user is None or not user.is_active or payload.get("ver", 0) != user.token_version:
         raise credentials_exception
     return user
 

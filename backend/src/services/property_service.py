@@ -9,6 +9,7 @@ Responsabilidades:
 """
 
 import uuid
+from datetime import datetime, timezone
 from fastapi import HTTPException, status
 from geoalchemy2 import WKTElement
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,7 +39,7 @@ class PropertyService:
     async def get_all(
         self, db: AsyncSession, filters: PropertyFilters
     ) -> PropertyPageResponse:
-        page = await property_repository.get_all(db, self._repo_filter(filters))
+        page = await property_repository.get_all(db, self.to_repo_filter(filters))
 
         return PropertyPageResponse(
             items=[PropertyListItem.from_property(p) for p in page.items],
@@ -53,7 +54,7 @@ class PropertyService:
     async def get_map(self, db: AsyncSession, filters: PropertyFilters) -> PropertyMapResponse:
         """Puntos del mapa con los mismos filtros del listado; ignora página y orden."""
         points = await property_repository.get_map_points(
-            db, self._repo_filter(filters), limit=MAX_MAP_POINTS
+            db, self.to_repo_filter(filters), limit=MAX_MAP_POINTS
         )
         return PropertyMapResponse(
             items=[PropertyMapPoint.model_validate(p) for p in points.items],
@@ -61,7 +62,7 @@ class PropertyService:
             without_location=points.without_location,
         )
 
-    def _repo_filter(self, filters: PropertyFilters) -> PropertyFilter:
+    def to_repo_filter(self, filters: PropertyFilters) -> PropertyFilter:
         return PropertyFilter(
             q=filters.q,
             currency=filters.currency,
@@ -192,6 +193,7 @@ class PropertyService:
         payload = self._assign_publisher(payload, current_user)
         await self._validate_catalogs(db, payload)
         self._set_location(payload)
+        self._mark_published(payload)
 
         prop = await property_repository.create(db, payload)
         return await property_repository.get_by_id(db, prop.id)
@@ -210,6 +212,7 @@ class PropertyService:
         self._assert_can_feature(prop, payload, current_user)
         await self._validate_catalogs(db, payload, prop)
         self._set_location(payload)
+        self._mark_published(payload, prop)
         updated = await property_repository.update(db, property_id, payload)
         return await property_repository.get_by_id(db, updated.id)
 
@@ -258,6 +261,10 @@ class PropertyService:
         payload["location"] = (
             None if latitude is None else WKTElement(f"POINT({longitude} {latitude})", srid=4326)
         )
+
+    def _mark_published(self, payload: dict, prop=None) -> None:
+        if payload.get("status") == PropertyStatus.active and (prop is None or prop.published_at is None):
+            payload["published_at"] = datetime.now(timezone.utc)
 
     def _assert_can_feature(self, prop, payload: dict, current_user: User) -> None:
         wanted = payload.get("is_featured", prop.is_featured)

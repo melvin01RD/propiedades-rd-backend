@@ -15,10 +15,11 @@ Métodos:
 """
 
 import uuid
+from datetime import datetime
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import select, func, and_, case, false
+from sqlalchemy import select, func, and_, or_, case, false
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -26,6 +27,8 @@ from src.persistence.models import (
     Property, PropertyStatus, PropertyType,
     OperationType, Currency, Amenity, PropertyImage, Province, Sector
 )
+from src.persistence.models.agent import Agent
+from src.persistence.models.owner import Owner
 from src.persistence.repositories.property_search import text_condition
 
 
@@ -63,6 +66,11 @@ class PropertyFilter:
     # Estado y destacados
     status:      PropertyStatus = PropertyStatus.active
     is_featured: bool | None    = None
+
+    # Alertas: publicadas en (after, until], sin las del propio usuario
+    published_after:  datetime | None = None
+    published_until:  datetime | None = None
+    not_published_by: uuid.UUID | None = None
 
     # Paginación
     page:  int = 1
@@ -370,6 +378,18 @@ class PropertyRepository:
 
         if filters.is_featured is not None:
             c.append(Property.is_featured == filters.is_featured)
+
+        if filters.published_after is not None:
+            c.append(Property.published_at > filters.published_after)
+
+        if filters.published_until is not None:
+            c.append(Property.published_at <= filters.published_until)
+
+        if filters.not_published_by is not None:
+            c.append(~or_(
+                Property.agent.has(Agent.user_id == filters.not_published_by),
+                Property.owner.has(Owner.user_id == filters.not_published_by),
+            ))
 
         if filters.amenity_slugs:
             c.append(self._amenity_subquery(filters.amenity_slugs))

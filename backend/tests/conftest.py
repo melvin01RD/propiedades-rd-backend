@@ -21,6 +21,8 @@ def mock_user(user_id):
     user.password_hash = "$2b$12$CUL3CVmlAMuoO59nSHSWwebvT4Djt1NjylfDdKjeC9N3uUh.Trl62"
     user.role = UserRole.owner
     user.is_active = True
+    user.token_version = 0
+    user.email_verified_at = None
     user.created_at = datetime.now(timezone.utc)
     user.updated_at = datetime.now(timezone.utc)
     return user
@@ -34,6 +36,8 @@ def mock_admin_user(user_id):
     user.password_hash = "$2b$12$CUL3CVmlAMuoO59nSHSWwebvT4Djt1NjylfDdKjeC9N3uUh.Trl62"
     user.role = UserRole.admin
     user.is_active = True
+    user.token_version = 0
+    user.email_verified_at = None
     return user
 
 
@@ -59,3 +63,16 @@ def memory_store():
     store = MemoryStore()
     set_store(store)
     return store
+
+
+@pytest.fixture(autouse=True)
+def outbox(monkeypatch):
+    """Ningún test envía correos de verdad, aunque el .env tenga la clave. Aquí queda lo enviado."""
+    sent = []
+
+    async def _deliver(email):
+        sent.append(email)
+
+    monkeypatch.setattr("src.core.email.deliver", _deliver)
+    monkeypatch.setattr("src.jobs.send_alerts.deliver", _deliver)
+    return sent

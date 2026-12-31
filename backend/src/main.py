@@ -15,6 +15,7 @@ from src.api.routes.property_router import router as property_router
 from src.api.routes.image_router import router as image_router
 from src.api.routes.favorite_router import router as favorite_router
 from src.api.routes.alert_router import router as alert_router
+from src.api.routes.admin_router import router as admin_router
 from src.api.routes.profile_router import agents_router, owners_router
 from src.api.middleware import (
     LoggingMiddleware,
@@ -120,6 +121,7 @@ def create_app() -> FastAPI:
     app.include_router(alert_router)
     app.include_router(agents_router)
     app.include_router(owners_router)
+    app.include_router(admin_router)
 
     @app.get("/", tags=["Estado del servidor"])
     async def root():

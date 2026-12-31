@@ -6,7 +6,7 @@ demás. Todo dato de usuarios pasa por escape().
 """
 
 from dataclasses import dataclass
-from html import escape
+from html import escape, unescape
 from urllib.parse import quote, urlencode
 
 from src.core.config import get_settings
@@ -56,7 +56,7 @@ def _action_email(to: str, subject: str, title: str, intro: str, url: str, label
     )
     return Email(
         to=to, subject=subject, html=_layout(title, body, note),
-        text=f"{title}\n\n{intro}\n\n{label}: {url}\n\n{note}",
+        text=f"{title}\n\n{unescape(intro)}\n\n{label}: {url}\n\n{note}",
     )
 
 
@@ -85,6 +85,15 @@ def password_changed(to: str) -> Email:
         "Cerramos la sesión en todos tus dispositivos. Entra de nuevo con la contraseña nueva.",
         frontend_link("/login"), "Iniciar sesión",
         "Si no fuiste tú, recupera tu cuenta desde «¿Olvidaste tu contraseña?» cuanto antes.",
+    )
+
+
+def property_suspended(to: str, prop: Property, reason: str) -> Email:
+    return _action_email(
+        to, f"Suspendimos tu anuncio «{prop.title}»", "Suspendimos tu anuncio",
+        f"«{escape(prop.title)}» ya no aparece en PropiedadesRD. Motivo: {escape(reason)}",
+        frontend_link(f"/propiedad/{prop.id}/editar"), "Revisar mi anuncio",
+        "Corrige lo que indica el motivo y espera a que lo revisemos de nuevo para volver a publicarlo.",
     )
 
 

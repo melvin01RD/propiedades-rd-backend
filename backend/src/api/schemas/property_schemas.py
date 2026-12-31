@@ -175,6 +175,7 @@ class PropertyResponse(BaseModel):
     status:         PropertyStatus
     is_featured:    bool
     published_at:   datetime | None
+    documents_reviewed: bool
 
     images:         list[PropertyImageEmbed]
     amenities:      list[AmenityResponse]
@@ -196,6 +197,7 @@ class PropertyContact(BaseModel):
 class PropertyDetailResponse(PropertyResponse):
     contact:  PropertyContact | None = None
     can_edit: bool                   = False
+    suspension_reason: str | None    = None  # solo para quien puede editarla
 
 
 # ── Item en listado (más ligero, sin descripción larga) ───────────────────────
@@ -215,6 +217,7 @@ class PropertyListItem(BaseModel):
     is_featured:    bool
     is_direct:      bool
     published_at:   datetime | None
+    documents_reviewed: bool
     cover_image:    str | None      = None  # URL de la imagen portada
 
     model_config = {"from_attributes": True}
@@ -239,6 +242,7 @@ class PropertyListItem(BaseModel):
             is_featured=prop.is_featured,
             is_direct=prop.is_direct,
             published_at=prop.published_at,
+            documents_reviewed=prop.documents_reviewed,
             cover_image=cover,
         )
 
@@ -307,11 +311,13 @@ class SitemapResponse(BaseModel):
 class MyPropertyListItem(PropertyListItem):
     status:     PropertyStatus
     created_at: datetime
+    suspension_reason: str | None
 
     @classmethod
     def from_property(cls, prop) -> "MyPropertyListItem":
         base = PropertyListItem.from_property(prop)
-        return cls(**dict(base), status=prop.status, created_at=prop.created_at)
+        return cls(**dict(base), status=prop.status, created_at=prop.created_at,
+                   suspension_reason=prop.suspension_reason)
 
 
 class MyPropertyPageResponse(BaseModel):

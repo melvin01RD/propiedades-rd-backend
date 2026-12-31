@@ -144,6 +144,8 @@ class PropertyService:
 
         detail = PropertyDetailResponse.model_validate(prop)
         detail.can_edit = can_edit
+        if not can_edit:
+            detail.suspension_reason = None
         detail.contact = self._contact(prop)
         return detail
 
@@ -240,12 +242,14 @@ class PropertyService:
         self._assert_can_feature(prop, payload, current_user)
         # Solo al publicar: los anuncios que ya estaban activos se pueden seguir editando
         if payload.get("status") == PropertyStatus.active and prop.status != PropertyStatus.active:
+            self._assert_not_suspended(prop)
             self._assert_reachable(prop.agent or prop.owner)
         await self._validate_catalogs(db, payload, prop)
         self._clear_not_applicable(payload, prop)
         self._fix_maintenance(payload)
         self._set_location(payload)
         self._mark_published(payload, prop)
+        self._drop_seal(prop, payload, current_user)
         updated = await property_repository.update(db, property_id, payload)
         return await property_repository.get_by_id(db, updated.id)
 
@@ -317,6 +321,26 @@ class PropertyService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Agrega tu WhatsApp en Mi perfil antes de publicar",
             )
+
+    def _assert_not_suspended(self, prop) -> None:
+        if prop.suspension_reason:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Este anuncio está suspendido: {prop.suspension_reason}",
+            )
+
+    def _drop_seal(self, prop, payload: dict, user: User) -> None:
+        """
+        Los documentos se revisaron para esa propiedad: si su dueño cambia dónde
+        está o qué es, el sello ya no vale. Mover el pin no cuenta: es aproximado.
+        """
+        identity = ("property_type", "province_id", "sector_id", "city", "address")
+        if (
+            prop.documents_reviewed_at
+            and user.role != UserRole.admin
+            and any(key in payload and payload[key] != getattr(prop, key) for key in identity)
+        ):
+            payload["documents_reviewed_at"] = None
 
     def _assert_can_feature(self, prop, payload: dict, current_user: User) -> None:
         wanted = payload.get("is_featured", prop.is_featured)

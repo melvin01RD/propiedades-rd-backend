@@ -30,7 +30,7 @@ async def world(async_client, db_session, outbox, monkeypatch):
                 "email": address, "password": "Integration123!", "role": "owner",
             })
             user = (await db_session.execute(select(User).where(User.email == address))).scalar_one()
-            db_session.add(Owner(user=user, first_name="Ana", last_name="P"))
+            db_session.add(Owner(user=user, first_name="Ana", last_name="P", phone="809-555-0100"))
             user.email_verified_at = datetime.now(timezone.utc) if verified else None
             await db_session.flush()
             outbox.clear()

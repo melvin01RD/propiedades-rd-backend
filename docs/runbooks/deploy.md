@@ -28,6 +28,12 @@ Con `ENVIRONMENT=production` la API **no arranca** si `DEBUG` está encendido, s
 `FRONTEND_SECRET`, si `FRONTEND_URL` no es https, si Redis no responde o si usa una clave que se publicó en GitHub.
 El motivo aparece en los logs.
 
+### Primer administrador
+Registrar una cuenta aparte en el sitio (sin propiedades) y correr:
+```bash
+railway run python -m src.jobs.make_admin correo@ejemplo.com
+```
+
 ### Alertas por correo
 Crear en Railway otro servicio con el mismo repo y las mismas variables:
 - **Start command:** `python -m src.jobs.send_alerts`

@@ -54,9 +54,24 @@ class LocationInput(BaseModel):
         return self
 
 
+# ── Mantenimiento y mobiliario ────────────────────────────────────────────────
+
+class DetailsInput(BaseModel):
+    furnished:            bool | None     = None
+    maintenance_included: bool            = False
+    maintenance_fee:      Price | None    = None
+    maintenance_currency: Currency        = Currency.DOP
+
+    @model_validator(mode="after")
+    def maintenance_is_included_or_has_a_fee(self):
+        if self.maintenance_included and self.maintenance_fee is not None:
+            raise ValueError("El mantenimiento está incluido o tiene un monto, no las dos cosas")
+        return self
+
+
 # ── Create ─────────────────────────────────────────────────────────────────────
 
-class PropertyCreate(LocationInput):
+class PropertyCreate(LocationInput, DetailsInput):
     title:          Text             = Field(..., min_length=5, max_length=200)
     description:    optional_text(10_000) = None
     property_type:  PropertyType
@@ -92,7 +107,7 @@ class PropertyCreate(LocationInput):
 
 # ── Update (todos los campos opcionales) ──────────────────────────────────────
 
-class PropertyUpdate(LocationInput):
+class PropertyUpdate(LocationInput, DetailsInput):
     title:          Text | None      = Field(None, min_length=5, max_length=200)
     description:    optional_text(10_000) = None
     property_type:  PropertyType | None  = None
@@ -121,6 +136,7 @@ class PropertyUpdate(LocationInput):
     _not_null = field_validator(
         "title", "property_type", "operation_type", "price", "currency",
         "province_id", "city", "status", "is_featured",
+        "maintenance_included", "maintenance_currency",
         mode="before",
     )(reject_explicit_null)
 
@@ -142,6 +158,11 @@ class PropertyResponse(BaseModel):
     area_m2:        Decimal | None
     floors:         int | None
     year_built:     int | None
+    furnished:            bool | None
+    maintenance_included: bool
+    maintenance_fee:      Decimal | None
+    maintenance_currency: Currency
+    is_direct:            bool
 
     country:        str
     city:           str
@@ -153,6 +174,8 @@ class PropertyResponse(BaseModel):
 
     status:         PropertyStatus
     is_featured:    bool
+    published_at:   datetime | None
+    documents_reviewed: bool
 
     images:         list[PropertyImageEmbed]
     amenities:      list[AmenityResponse]
@@ -168,11 +191,13 @@ class PropertyContact(BaseModel):
     role:        Literal["agent", "owner"]
     phone:       str | None
     agency_name: str | None = None
+    agent_id:    uuid.UUID | None = None  # solo los agentes tienen página pública
 
 
 class PropertyDetailResponse(PropertyResponse):
     contact:  PropertyContact | None = None
     can_edit: bool                   = False
+    suspension_reason: str | None    = None  # solo para quien puede editarla
 
 
 # ── Item en listado (más ligero, sin descripción larga) ───────────────────────
@@ -190,6 +215,9 @@ class PropertyListItem(BaseModel):
     province:       ProvinceResponse
     sector:         SectorResponse | None
     is_featured:    bool
+    is_direct:      bool
+    published_at:   datetime | None
+    documents_reviewed: bool
     cover_image:    str | None      = None  # URL de la imagen portada
 
     model_config = {"from_attributes": True}
@@ -212,6 +240,9 @@ class PropertyListItem(BaseModel):
             province=prop.province,
             sector=prop.sector,
             is_featured=prop.is_featured,
+            is_direct=prop.is_direct,
+            published_at=prop.published_at,
+            documents_reviewed=prop.documents_reviewed,
             cover_image=cover,
         )
 
@@ -250,16 +281,43 @@ class PropertyMapResponse(BaseModel):
     without_location: int  # cumplen los filtros pero no tienen punto
 
 
+# ── Zonas y mapa del sitio ─────────────────────────────────────────────────────
+
+class ZoneCount(BaseModel):
+    """Anuncios activos de una combinación; sector_id null: no indicaron sector."""
+    province_id:    int
+    sector_id:      int | None
+    property_type:  PropertyType
+    operation_type: OperationType
+    count:          int
+
+    model_config = {"from_attributes": True}
+
+
+class SitemapEntry(BaseModel):
+    id:         uuid.UUID
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class SitemapResponse(BaseModel):
+    properties: list[SitemapEntry]
+    agents:     list[uuid.UUID]  # con al menos un anuncio activo
+
+
 # ── Mis propiedades (panel del agente / propietario) ──────────────────────────
 
 class MyPropertyListItem(PropertyListItem):
     status:     PropertyStatus
     created_at: datetime
+    suspension_reason: str | None
 
     @classmethod
     def from_property(cls, prop) -> "MyPropertyListItem":
         base = PropertyListItem.from_property(prop)
-        return cls(**dict(base), status=prop.status, created_at=prop.created_at)
+        return cls(**dict(base), status=prop.status, created_at=prop.created_at,
+                   suspension_reason=prop.suspension_reason)
 
 
 class MyPropertyPageResponse(BaseModel):
@@ -291,6 +349,10 @@ class PropertyFilters(BaseModel):
     parking_spots_min: int | None            = Field(None, ge=0, le=50)
     area_min:          Decimal | None        = None
     area_max:          Decimal | None        = None
+    furnished:            bool | None         = None
+    maintenance_included: bool | None         = None
+    agent_id:             uuid.UUID | None    = None
+    direct:               bool | None         = Field(None, description="Publicada por su propietario, sin agente")
     amenity_slugs:     list[Text]            = Field(default_factory=list, max_length=100)
     is_featured:       bool | None           = None
     page:              int                   = Field(1, ge=1, le=1_000_000)

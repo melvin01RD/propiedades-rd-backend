@@ -22,7 +22,7 @@ async def headers(async_client, db_session):
         "email": email, "password": "Integration123!", "role": "owner",
     })
     user = (await db_session.execute(select(User).where(User.email == email))).scalar_one()
-    db_session.add(Owner(user=user, first_name="Mapa", last_name="Test"))
+    db_session.add(Owner(user=user, first_name="Mapa", last_name="Test", phone="809-555-0100"))
     await db_session.flush()
     return {"Authorization": f"Bearer {resp.json()['access_token']}"}
 

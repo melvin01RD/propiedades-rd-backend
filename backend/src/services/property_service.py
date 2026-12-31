@@ -14,7 +14,7 @@ from fastapi import HTTPException, status
 from geoalchemy2 import WKTElement
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.persistence.models.property import PropertyStatus
+from src.persistence.models.property import PropertyStatus, PropertyType
 from src.persistence.models.user import User, UserRole
 from src.persistence.repositories.property_repository import (
     property_repository, PropertyFilter, Page
@@ -26,10 +26,24 @@ from src.api.schemas.property_schemas import (
     PropertyPageResponse, PropertyFilters,
     MyPropertyListItem, MyPropertyPageResponse,
     PropertyMapPoint, PropertyMapResponse,
+    SitemapEntry, SitemapResponse, ZoneCount,
 )
 
 # Más puntos no se distinguen en pantalla y harían pesada la respuesta
 MAX_MAP_POINTS = 500
+
+# Google acepta hasta 50,000 direcciones por archivo
+MAX_SITEMAP = 40_000
+
+# Datos que no existen en ese tipo: se borran aunque lleguen, ej. al cambiar de casa a terreno
+_ROOMS = ("bedrooms",)
+_BUILT = ("bedrooms", "bathrooms", "parking_spots", "floors", "year_built", "furnished")
+NOT_APPLICABLE = {
+    PropertyType.land: _BUILT,
+    PropertyType.office: _ROOMS,
+    PropertyType.warehouse: _ROOMS,
+    PropertyType.commercial: _ROOMS,
+}
 
 
 class PropertyService:
@@ -62,6 +76,13 @@ class PropertyService:
             without_location=points.without_location,
         )
 
+    async def get_zones(self, db: AsyncSession) -> list[ZoneCount]:
+        return [ZoneCount.model_validate(row) for row in await property_repository.count_by_zone(db)]
+
+    async def get_sitemap(self, db: AsyncSession) -> SitemapResponse:
+        properties, agents = await property_repository.get_sitemap(db, MAX_SITEMAP)
+        return SitemapResponse(properties=[SitemapEntry.model_validate(p) for p in properties], agents=agents)
+
     def to_repo_filter(self, filters: PropertyFilters) -> PropertyFilter:
         return PropertyFilter(
             q=filters.q,
@@ -78,6 +99,10 @@ class PropertyService:
             parking_spots_min=filters.parking_spots_min,
             area_min=float(filters.area_min) if filters.area_min else None,
             area_max=float(filters.area_max) if filters.area_max else None,
+            agent_id=filters.agent_id,
+            furnished=filters.furnished,
+            maintenance_included=filters.maintenance_included,
+            direct=filters.direct,
             amenity_slugs=list(dict.fromkeys(filters.amenity_slugs)),
             is_featured=filters.is_featured,
             page=filters.page,
@@ -119,6 +144,8 @@ class PropertyService:
 
         detail = PropertyDetailResponse.model_validate(prop)
         detail.can_edit = can_edit
+        if not can_edit:
+            detail.suspension_reason = None
         detail.contact = self._contact(prop)
         return detail
 
@@ -191,7 +218,10 @@ class PropertyService:
     ):
         payload = data.model_dump()
         payload = self._assign_publisher(payload, current_user)
+        if payload["status"] == PropertyStatus.active:
+            self._assert_reachable(current_user.agent or current_user.owner)
         await self._validate_catalogs(db, payload)
+        self._clear_not_applicable(payload)
         self._set_location(payload)
         self._mark_published(payload)
 
@@ -210,9 +240,16 @@ class PropertyService:
 
         payload = data.model_dump(exclude_unset=True)
         self._assert_can_feature(prop, payload, current_user)
+        # Solo al publicar: los anuncios que ya estaban activos se pueden seguir editando
+        if payload.get("status") == PropertyStatus.active and prop.status != PropertyStatus.active:
+            self._assert_not_suspended(prop)
+            self._assert_reachable(prop.agent or prop.owner)
         await self._validate_catalogs(db, payload, prop)
+        self._clear_not_applicable(payload, prop)
+        self._fix_maintenance(payload)
         self._set_location(payload)
         self._mark_published(payload, prop)
+        self._drop_seal(prop, payload, current_user)
         updated = await property_repository.update(db, property_id, payload)
         return await property_repository.get_by_id(db, updated.id)
 
@@ -253,6 +290,17 @@ class PropertyService:
             if missing:
                 raise invalid(f"Amenidades no encontradas: {missing}")
 
+    def _clear_not_applicable(self, payload: dict, prop=None) -> None:
+        kind = payload.get("property_type", prop.property_type if prop else None)
+        payload.update(dict.fromkeys(NOT_APPLICABLE.get(kind, ())))
+
+    def _fix_maintenance(self, payload: dict) -> None:
+        """Al editar solo uno de los dos, el otro cede: incluido y con monto no pueden convivir."""
+        if payload.get("maintenance_included"):
+            payload["maintenance_fee"] = None
+        elif payload.get("maintenance_fee") is not None:
+            payload["maintenance_included"] = False
+
     def _set_location(self, payload: dict) -> None:
         """Cambia latitude/longitude por el punto de PostGIS (o None para quitarlo)."""
         if "latitude" not in payload:
@@ -265,6 +313,34 @@ class PropertyService:
     def _mark_published(self, payload: dict, prop=None) -> None:
         if payload.get("status") == PropertyStatus.active and (prop is None or prop.published_at is None):
             payload["published_at"] = datetime.now(timezone.utc)
+
+    def _assert_reachable(self, publisher) -> None:
+        """Un anuncio sin teléfono no sirve: nadie podría contactar a quien publica."""
+        if publisher is not None and not publisher.phone:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Agrega tu WhatsApp en Mi perfil antes de publicar",
+            )
+
+    def _assert_not_suspended(self, prop) -> None:
+        if prop.suspension_reason:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Este anuncio está suspendido: {prop.suspension_reason}",
+            )
+
+    def _drop_seal(self, prop, payload: dict, user: User) -> None:
+        """
+        Los documentos se revisaron para esa propiedad: si su dueño cambia dónde
+        está o qué es, el sello ya no vale. Mover el pin no cuenta: es aproximado.
+        """
+        identity = ("property_type", "province_id", "sector_id", "city", "address")
+        if (
+            prop.documents_reviewed_at
+            and user.role != UserRole.admin
+            and any(key in payload and payload[key] != getattr(prop, key) for key in identity)
+        ):
+            payload["documents_reviewed_at"] = None
 
     def _assert_can_feature(self, prop, payload: dict, current_user: User) -> None:
         wanted = payload.get("is_featured", prop.is_featured)
@@ -312,6 +388,7 @@ class PropertyService:
             role="agent" if is_agent else "owner",
             phone=publisher.phone or None,
             agency_name=(publisher.agency_name or None) if is_agent else None,
+            agent_id=publisher.id if is_agent else None,
         )
 
     def _can_edit(self, prop, user: User) -> bool:

@@ -61,7 +61,7 @@ async def test_redis_down_raises_store_unavailable():
 def settings(**values) -> Settings:
     return Settings(_env_file=None, **{
         "database_url": "postgresql+asyncpg://u:p@localhost/db", "secret_key": "k" * 32,
-        "redis_url": "redis://127.0.0.1:1", "debug": False, "frontend_secret": "f", **values,
+        "frontend_url": "https://x.example", "redis_url": "redis://127.0.0.1:1", "debug": False, "frontend_secret": "f", **values,
     })
 
 

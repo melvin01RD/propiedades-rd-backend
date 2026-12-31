@@ -1,9 +1,13 @@
-from fastapi import Depends, Request, Response
+from fastapi import BackgroundTasks, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.dependencies import get_db, get_current_user
 from src.services.auth_service import AuthService
-from src.api.schemas.auth import RegisterRequest, LoginRequest, RefreshRequest, TokenResponse, UserResponse
+from src.api.schemas.auth import (
+    RegisterRequest, LoginRequest, RefreshRequest, TokenResponse, UserResponse,
+    EmailTokenRequest, ForgotPasswordRequest, ResetPasswordRequest,
+)
+from src.core.email import send_in_background
 from src.persistence.models.user import User
 
 _REFRESH_COOKIE = "refresh_token"
@@ -29,10 +33,13 @@ def _clear_refresh_cookie(response: Response) -> None:
 async def register(
     data: RegisterRequest,
     response: Response,
+    tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ) -> TokenResponse:
     service = AuthService(db)
-    token_response, refresh_token = await service.register(data)
+    user = await service.register(data)
+    token_response, refresh_token = service.start_session(user)
+    tasks.add_task(send_in_background, service.verification_email(user))
     _set_refresh_cookie(response, refresh_token)
     return token_response
 
@@ -94,4 +101,36 @@ async def me(current_user: User = Depends(get_current_user)) -> UserResponse:
         email=current_user.email,
         role=current_user.role,
         is_active=current_user.is_active,
+        email_verified=current_user.email_verified_at is not None,
     )
+
+
+async def resend_verification(
+    tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    if email := await AuthService(db).resend_verification(current_user):
+        tasks.add_task(send_in_background, email)
+    return {"message": "Correo enviado"}
+
+
+async def verify_email(data: EmailTokenRequest, db: AsyncSession = Depends(get_db)) -> dict:
+    await AuthService(db).verify_email(data.token)
+    return {"message": "Correo confirmado"}
+
+
+async def forgot_password(
+    data: ForgotPasswordRequest, tasks: BackgroundTasks, db: AsyncSession = Depends(get_db)
+) -> dict:
+    # Se envía después de responder: el tiempo tampoco revela si la cuenta existe
+    if email := await AuthService(db).forgot_password(data.email):
+        tasks.add_task(send_in_background, email)
+    return {"message": "Si hay una cuenta con ese correo, recibirá un enlace"}
+
+
+async def reset_password(
+    data: ResetPasswordRequest, tasks: BackgroundTasks, db: AsyncSession = Depends(get_db)
+) -> dict:
+    tasks.add_task(send_in_background, await AuthService(db).reset_password(data))
+    return {"message": "Contraseña actualizada"}

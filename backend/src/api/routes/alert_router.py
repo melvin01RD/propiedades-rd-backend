@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.dependencies import get_db, get_current_user
 from src.persistence.models.user import User
 from src.services.alert_service import alert_service
+from src.api.schemas.auth import EmailTokenRequest
 from src.api.schemas.alert_schemas import AlertCreate, AlertUpdate, AlertResponse
 
 router = APIRouter(prefix="/alerts", tags=["Alertas"])
@@ -33,6 +34,15 @@ async def create_alert(
     current_user: User = Depends(get_current_user),
 ):
     return await alert_service.create(db, data, current_user.id)
+
+
+@router.post(
+    "/unsubscribe",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Pausar todas mis alertas con el enlace del correo",
+)
+async def unsubscribe(data: EmailTokenRequest, db: AsyncSession = Depends(get_db)):
+    await alert_service.unsubscribe(db, data.token)
 
 
 @router.put(

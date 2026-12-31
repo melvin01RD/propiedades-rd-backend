@@ -19,6 +19,7 @@ from src.persistence.repositories.property_repository import (
 )
 from src.api.schemas.property_schemas import (
     PropertyCreate, PropertyUpdate, PropertyListItem,
+    PropertyContact, PropertyDetailResponse,
     PropertyPageResponse, PropertyFilters,
     MyPropertyListItem, MyPropertyPageResponse,
 )
@@ -43,7 +44,7 @@ class PropertyService:
             parking_spots_min=filters.parking_spots_min,
             area_min=float(filters.area_min) if filters.area_min else None,
             area_max=float(filters.area_max) if filters.area_max else None,
-            amenity_slugs=filters.amenity_slugs,
+            amenity_slugs=list(dict.fromkeys(filters.amenity_slugs)),
             is_featured=filters.is_featured,
             page=filters.page,
             limit=filters.limit,
@@ -70,6 +71,28 @@ class PropertyService:
                 detail="Propiedad no encontrada",
             )
         return prop
+
+    async def get_detail(
+        self, db: AsyncSession, property_id: uuid.UUID, viewer: User | None
+    ) -> PropertyDetailResponse:
+        """
+        Detalle público. Borradores y pausadas solo las ve quien puede editarlas;
+        para los demás no existen (404, no 403, para no revelar que están ahí).
+        """
+        prop = await self.get_by_id(db, property_id)
+        can_edit = viewer is not None and self._can_edit(prop, viewer)
+
+        hidden = prop.status in (PropertyStatus.draft, PropertyStatus.inactive)
+        if hidden and not can_edit:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Propiedad no encontrada",
+            )
+
+        detail = PropertyDetailResponse.model_validate(prop)
+        detail.can_edit = can_edit
+        detail.contact = self._contact(prop)
+        return detail
 
     async def get_my_properties(
         self, db: AsyncSession, current_user: User
@@ -140,6 +163,7 @@ class PropertyService:
     ):
         payload = data.model_dump()
         payload = self._assign_publisher(payload, current_user)
+        await self._validate_catalogs(db, payload)
 
         prop = await property_repository.create(db, payload)
         return await property_repository.get_by_id(db, prop.id)
@@ -155,6 +179,8 @@ class PropertyService:
         self._assert_owner(prop, current_user)
 
         payload = data.model_dump(exclude_unset=True)
+        self._assert_can_feature(prop, payload, current_user)
+        await self._validate_catalogs(db, payload, prop)
         updated = await property_repository.update(db, property_id, payload)
         return await property_repository.get_by_id(db, updated.id)
 
@@ -166,6 +192,42 @@ class PropertyService:
         await property_repository.soft_delete(db, property_id)
 
     # ── Helpers privados ───────────────────────────────────────────────
+
+    async def _validate_catalogs(self, db: AsyncSession, payload: dict, prop=None) -> None:
+        """Provincia, sector y amenidades deben existir y ser coherentes entre sí."""
+        def invalid(detail: str) -> HTTPException:
+            return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=detail)
+
+        if "province_id" in payload and not await property_repository.province_exists(
+            db, payload["province_id"]
+        ):
+            raise invalid("La provincia no existe")
+
+        if payload.get("sector_id") is not None:
+            province_id = payload.get("province_id", prop.province_id if prop else None)
+            if not await property_repository.sector_belongs_to(db, payload["sector_id"], province_id):
+                raise invalid("El sector no pertenece a la provincia")
+        elif (
+            prop is not None
+            and "sector_id" not in payload
+            and payload.get("province_id", prop.province_id) != prop.province_id
+        ):
+            # Cambió de provincia sin indicar sector: el anterior ya no aplica
+            payload["sector_id"] = None
+
+        if payload.get("amenity_ids"):
+            payload["amenity_ids"] = list(dict.fromkeys(payload["amenity_ids"]))
+            missing = await property_repository.missing_amenities(db, payload["amenity_ids"])
+            if missing:
+                raise invalid(f"Amenidades no encontradas: {missing}")
+
+    def _assert_can_feature(self, prop, payload: dict, current_user: User) -> None:
+        wanted = payload.get("is_featured", prop.is_featured)
+        if wanted != prop.is_featured and current_user.role != UserRole.admin:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Solo un administrador puede destacar propiedades",
+            )
 
     def _assign_publisher(self, payload: dict, current_user: User) -> dict:
         """Asigna agent_id u owner_id según el rol. Nunca ambos."""
@@ -194,6 +256,25 @@ class PropertyService:
                     detail="Admin debe especificar agent_id u owner_id al crear una propiedad",
                 )
         return payload
+
+    def _contact(self, prop) -> PropertyContact | None:
+        publisher = prop.agent or prop.owner
+        if publisher is None:
+            return None
+        is_agent = prop.agent is not None
+        return PropertyContact(
+            name=f"{publisher.first_name} {publisher.last_name}".strip(),
+            role="agent" if is_agent else "owner",
+            phone=publisher.phone or None,
+            agency_name=(publisher.agency_name or None) if is_agent else None,
+        )
+
+    def _can_edit(self, prop, user: User) -> bool:
+        try:
+            self._assert_owner(prop, user)
+        except HTTPException:
+            return False
+        return True
 
     def _assert_owner(self, prop, current_user: User) -> None:
         """Verifica que el usuario sea dueño de la propiedad o admin."""

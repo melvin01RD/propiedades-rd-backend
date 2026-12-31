@@ -25,7 +25,7 @@ class AgentRepository:
 
     async def update(self, db: AsyncSession, agent: Agent, **kwargs) -> Agent:
         for field, value in kwargs.items():
-            if hasattr(agent, field) and value is not None:
+            if hasattr(agent, field):
                 setattr(agent, field, value)
         await db.flush()
         await db.refresh(agent)

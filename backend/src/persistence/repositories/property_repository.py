@@ -23,7 +23,7 @@ from sqlalchemy.orm import selectinload
 
 from src.persistence.models import (
     Property, PropertyStatus, PropertyType,
-    OperationType, Amenity
+    OperationType, Amenity, Province, Sector
 )
 
 
@@ -145,7 +145,11 @@ class PropertyRepository:
         stmt = (
             select(Property)
             .where(Property.id == property_id)
-            .options(*self._EAGER)
+            .options(
+                *self._EAGER,
+                selectinload(Property.agent),
+                selectinload(Property.owner),
+            )
         )
         result = await db.execute(stmt)
         return result.scalar_one_or_none()
@@ -346,6 +350,17 @@ class PropertyRepository:
             "created_at_asc":  Property.created_at.asc(),
         }
         return options.get(order_by, Property.created_at.desc())
+
+    async def sector_belongs_to(self, db: AsyncSession, sector_id: int, province_id: int) -> bool:
+        stmt = select(Sector.id).where(Sector.id == sector_id, Sector.province_id == province_id)
+        return await db.scalar(stmt) is not None
+
+    async def province_exists(self, db: AsyncSession, province_id: int) -> bool:
+        return await db.scalar(select(Province.id).where(Province.id == province_id)) is not None
+
+    async def missing_amenities(self, db: AsyncSession, ids: list[int]) -> list[int]:
+        found = set((await db.execute(select(Amenity.id).where(Amenity.id.in_(ids)))).scalars())
+        return [i for i in ids if i not in found]
 
     async def _load_amenities(self, db: AsyncSession, ids: list[int]) -> list[Amenity]:
         result = await db.execute(select(Amenity).where(Amenity.id.in_(ids)))

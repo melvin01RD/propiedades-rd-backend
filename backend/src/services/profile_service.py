@@ -68,7 +68,7 @@ class ProfileService:
         agent = await agent_repository.update(
             self.db,
             agent,
-            **data.model_dump(exclude_none=True),
+            **data.model_dump(exclude_unset=True),
         )
         return AgentProfileResponse.model_validate(agent)
 
@@ -122,6 +122,6 @@ class ProfileService:
         owner = await owner_repository.update(
             self.db,
             owner,
-            **data.model_dump(exclude_none=True),
+            **data.model_dump(exclude_unset=True),
         )
         return OwnerProfileResponse.model_validate(owner)

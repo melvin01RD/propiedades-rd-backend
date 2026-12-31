@@ -17,6 +17,8 @@ SECRET_KEY            # generar con: openssl rand -hex 32
 CLOUDINARY_URL        # desde dashboard de Cloudinary
 RESEND_API_KEY        # desde dashboard de Resend
 ENVIRONMENT           # production
+DEBUG                 # false (en true expone /docs y las consultas SQL)
+FRONTEND_SECRET       # la misma clave en Railway y Vercel; generar con: openssl rand -hex 32
 ALLOWED_ORIGINS       # https://propiedades-rd.vercel.app
 ```
 

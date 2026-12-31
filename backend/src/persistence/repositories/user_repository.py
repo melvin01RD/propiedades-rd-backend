@@ -1,6 +1,6 @@
 import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from src.persistence.models.user import User
@@ -14,7 +14,10 @@ class UserRepository:
         result = await db.execute(
             select(User)
             .options(selectinload(User.owner), selectinload(User.agent))
-            .where(User.email == email)
+            .where(func.lower(User.email) == email.lower())
+            # Mientras no se corra la migración puede haber cuentas repetidas
+            .order_by(User.created_at)
+            .limit(1)
         )
         return result.scalar_one_or_none()
 

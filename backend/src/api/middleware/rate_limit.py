@@ -1,9 +1,12 @@
+import secrets
 import time
 import logging
 from collections import defaultdict
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
+
+from src.core.config import get_settings
 
 logger = logging.getLogger("propiedades_rd.rate_limit")
 
@@ -28,10 +31,19 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self._requests: dict = defaultdict(list)
 
     def _get_client_ip(self, request: Request) -> str:
+        """
+        X-Forwarded-For lo puede escribir cualquiera, así que solo se acepta si la
+        petición viene de nuestro frontend, que lo prueba con FRONTEND_SECRET.
+        """
         forwarded = request.headers.get("X-Forwarded-For")
-        if forwarded:
+        if forwarded and self._is_frontend(request):
             return forwarded.split(",")[0].strip()
         return request.client.host if request.client else "unknown"
+
+    def _is_frontend(self, request: Request) -> bool:
+        expected = get_settings().frontend_secret
+        received = request.headers.get("X-Frontend-Secret", "")
+        return bool(expected) and secrets.compare_digest(received.encode(), expected.encode())
 
     def _is_rate_limited(self, key: str, limit: int, window: int) -> tuple[bool, int]:
         now = time.time()

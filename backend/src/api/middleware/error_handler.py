@@ -2,6 +2,7 @@ import logging
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger("propiedades_rd.errors")
@@ -11,6 +12,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
     logger.warning(f"HTTP {exc.status_code} on {request.method} {request.url.path}: {exc.detail}")
     return JSONResponse(
         status_code=exc.status_code,
+        headers=exc.headers,
         content={
             "error": {
                 "code": exc.status_code,
@@ -38,6 +40,26 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
                 "path": str(request.url.path),
             }
         },
+    )
+
+
+async def database_exception_handler(request: Request, exc: DBAPIError) -> JSONResponse:
+    """
+    Red de seguridad: los schemas y servicios ya validan, pero un dato que la DB
+    rechaza es un error de la petición (409/422), no una falla del servidor.
+    """
+    if isinstance(exc, IntegrityError):
+        code, message = 409, "Los datos entran en conflicto con un registro existente"
+    elif str(getattr(exc.orig, "sqlstate", None) or "").startswith("22"):
+        code, message = 422, "Los datos enviados no son válidos"
+    else:
+        return await unhandled_exception_handler(request, exc)
+
+    # Sin el mensaje de la DB: incluye los valores enviados
+    logger.warning(f"DB rechazó datos en {request.method} {request.url.path}: {type(exc.orig).__name__}")
+    return JSONResponse(
+        status_code=code,
+        content={"error": {"code": code, "message": message, "path": str(request.url.path)}},
     )
 
 

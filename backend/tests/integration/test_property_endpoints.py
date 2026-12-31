@@ -147,10 +147,10 @@ class TestListProperties:
 class TestGetProperty:
 
     @pytest.mark.asyncio
-    async def test_get_existing_property(self, async_client, test_property):
+    async def test_get_existing_property(self, async_client, test_property, owner_headers):
         """Propiedad existente retorna 200 con sus datos."""
         prop_id = test_property["id"]
-        resp = await async_client.get(f"/properties/{prop_id}")
+        resp = await async_client.get(f"/properties/{prop_id}", headers=owner_headers)
 
         assert resp.status_code == 200
         assert resp.json()["id"] == prop_id
@@ -296,3 +296,66 @@ class TestMyPropertiesPage:
     @pytest.mark.asyncio
     async def test_requires_auth(self, async_client):
         assert (await async_client.get("/properties/mine")).status_code == 403
+
+
+# ── Publicar, contacto y visibilidad ──────────────────────────────
+
+class TestPublishAndVisibility:
+
+    async def _create(self, client, headers, **overrides):
+        resp = await client.post("/properties", json={**PROPERTY_PAYLOAD, **overrides}, headers=headers)
+        assert resp.status_code == 201, resp.text
+        return resp.json()
+
+    @pytest.mark.asyncio
+    async def test_defaults_to_draft(self, async_client, owner_headers):
+        assert (await self._create(async_client, owner_headers))["status"] == "draft"
+
+    @pytest.mark.asyncio
+    async def test_can_publish_on_create(self, async_client, owner_headers):
+        prop = await self._create(async_client, owner_headers, status="active")
+        listed = (await async_client.get("/properties?limit=100")).json()
+        assert prop["id"] in {i["id"] for i in listed["items"]}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status", ["sold", "rented", "inactive"])
+    async def test_cannot_create_in_other_status(self, async_client, owner_headers, status):
+        resp = await async_client.post(
+            "/properties", json={**PROPERTY_PAYLOAD, "status": status}, headers=owner_headers
+        )
+        assert resp.status_code == 422
+
+    @pytest.mark.asyncio
+    async def test_public_detail_has_contact_and_is_not_editable(self, async_client, owner_headers):
+        await async_client.put("/owners/me", json={"phone": "8095551234"}, headers=owner_headers)
+        prop = await self._create(async_client, owner_headers, status="active")
+
+        body = (await async_client.get(f"/properties/{prop['id']}")).json()
+
+        assert body["contact"] == {
+            "name": "Test Owner", "role": "owner", "phone": "8095551234", "agency_name": None,
+        }
+        assert body["can_edit"] is False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status", ["draft", "inactive"])
+    async def test_hidden_status_only_visible_to_owner(
+        self, async_client, test_property, owner_headers, other_owner_headers, status
+    ):
+        url = f"/properties/{test_property['id']}"
+        await async_client.put(url, json={"status": status}, headers=owner_headers)
+
+        assert (await async_client.get(url)).status_code == 404
+        assert (await async_client.get(url, headers=other_owner_headers)).status_code == 404
+        mine = await async_client.get(url, headers=owner_headers)
+        assert mine.status_code == 200
+        assert mine.json()["can_edit"] is True
+
+    @pytest.mark.asyncio
+    async def test_invalid_token_is_treated_as_anonymous(self, async_client, owner_headers):
+        prop = await self._create(async_client, owner_headers, status="active")
+        resp = await async_client.get(
+            f"/properties/{prop['id']}", headers={"Authorization": "Bearer vencido"}
+        )
+        assert resp.status_code == 200
+        assert resp.json()["can_edit"] is False

@@ -25,7 +25,7 @@ class OwnerRepository:
 
     async def update(self, db: AsyncSession, owner: Owner, **kwargs) -> Owner:
         for field, value in kwargs.items():
-            if hasattr(owner, field) and value is not None:
+            if hasattr(owner, field):
                 setattr(owner, field, value)
         await db.flush()
         await db.refresh(owner)

@@ -49,6 +49,7 @@ class TestCreate:
         prop = make_property(owner_id=mock_user.owner.id)
 
         with patch("src.services.property_service.property_repository") as mock_repo:
+            mock_repo.province_exists = AsyncMock(return_value=True)
             mock_repo.create = AsyncMock(return_value=prop)
             mock_repo.get_by_id = AsyncMock(return_value=prop)
 
@@ -73,6 +74,7 @@ class TestCreate:
         prop = make_property(agent_id=agent_id)
 
         with patch("src.services.property_service.property_repository") as mock_repo:
+            mock_repo.province_exists = AsyncMock(return_value=True)
             mock_repo.create = AsyncMock(return_value=prop)
             mock_repo.get_by_id = AsyncMock(return_value=prop)
 
@@ -129,6 +131,7 @@ class TestGetById:
         prop = make_property()
 
         with patch("src.services.property_service.property_repository") as mock_repo:
+            mock_repo.province_exists = AsyncMock(return_value=True)
             mock_repo.get_by_id = AsyncMock(return_value=prop)
 
             service = PropertyService()
@@ -140,6 +143,7 @@ class TestGetById:
     async def test_get_by_id_not_found_raises_404(self, mock_db):
         """Propiedad inexistente lanza 404."""
         with patch("src.services.property_service.property_repository") as mock_repo:
+            mock_repo.province_exists = AsyncMock(return_value=True)
             mock_repo.get_by_id = AsyncMock(return_value=None)
 
             service = PropertyService()
@@ -160,6 +164,7 @@ class TestOwnerAssertion:
         prop = make_property(owner_id=other_owner_id)
 
         with patch("src.services.property_service.property_repository") as mock_repo:
+            mock_repo.province_exists = AsyncMock(return_value=True)
             mock_repo.get_by_id = AsyncMock(return_value=prop)
 
             service = PropertyService()
@@ -177,6 +182,7 @@ class TestOwnerAssertion:
         prop = make_property(owner_id=other_owner_id)
 
         with patch("src.services.property_service.property_repository") as mock_repo:
+            mock_repo.province_exists = AsyncMock(return_value=True)
             mock_repo.get_by_id = AsyncMock(return_value=prop)
 
             service = PropertyService()
@@ -191,6 +197,7 @@ class TestOwnerAssertion:
         prop = make_property(owner_id=uuid.uuid4())
 
         with patch("src.services.property_service.property_repository") as mock_repo:
+            mock_repo.province_exists = AsyncMock(return_value=True)
             mock_repo.get_by_id = AsyncMock(return_value=prop)
             mock_repo.soft_delete = AsyncMock()
 
@@ -210,6 +217,7 @@ class TestSoftDelete:
         prop = make_property(owner_id=mock_user.owner.id)
 
         with patch("src.services.property_service.property_repository") as mock_repo:
+            mock_repo.province_exists = AsyncMock(return_value=True)
             mock_repo.get_by_id = AsyncMock(return_value=prop)
             mock_repo.soft_delete = AsyncMock()
 
@@ -228,6 +236,7 @@ class TestSoftDelete:
         empty_page = Page(items=[], total=0, page=1, limit=20)
 
         with patch("src.services.property_service.property_repository") as mock_repo:
+            mock_repo.province_exists = AsyncMock(return_value=True)
             mock_repo.get_all = AsyncMock(return_value=empty_page)
 
             service = PropertyService()

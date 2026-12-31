@@ -17,20 +17,24 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import select, func, and_
+from sqlalchemy import select, func, and_, case, false
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from src.persistence.models import (
     Property, PropertyStatus, PropertyType,
-    OperationType, Amenity, Province, Sector
+    OperationType, Currency, Amenity, Province, Sector
 )
+from src.persistence.repositories.property_search import text_condition
 
 
 # ── Filtros ────────────────────────────────────────────────────────────────────
 
 @dataclass
 class PropertyFilter:
+    # Texto libre
+    q: str | None = None
+
     # Tipo y operación
     operation_type: OperationType | None = None
     property_type:  PropertyType | None  = None
@@ -38,6 +42,7 @@ class PropertyFilter:
     # Precio
     price_min: float | None = None
     price_max: float | None = None
+    currency:  Currency | None = None
 
     # Ubicación
     province_id: int | None = None
@@ -61,7 +66,7 @@ class PropertyFilter:
     page:  int = 1
     limit: int = 20
 
-    # Orden: "price_asc" | "price_desc" | "created_at_desc" | "created_at_asc"
+    # Orden: "price_asc" | "price_desc" | "created_at_desc" | "created_at_asc" | "area_desc"
     order_by: str = "created_at_desc"
 
 
@@ -115,7 +120,8 @@ class PropertyRepository:
             .options(*self._EAGER)
             .offset((filters.page - 1) * filters.limit)
             .limit(filters.limit)
-            .order_by(self._resolve_order(filters.order_by))
+            # id desempata: sin él, la paginación puede repetir u omitir filas
+            .order_by(*self._resolve_order(filters.order_by), Property.id)
         )
 
         # Query de conteo (sin paginación ni eager loading)
@@ -287,10 +293,17 @@ class PropertyRepository:
         # Siempre filtramos por status
         c.append(Property.status == filters.status)
 
+        if filters.q:
+            condition = text_condition(filters.q)
+            c.append(condition if condition is not None else false())
+
         if filters.operation_type:
             c.append(Property.operation_type == filters.operation_type)
         if filters.property_type:
             c.append(Property.property_type == filters.property_type)
+
+        if filters.currency:
+            c.append(Property.currency == filters.currency)
 
         if filters.price_min is not None:
             c.append(Property.price >= filters.price_min)
@@ -342,14 +355,19 @@ class PropertyRepository:
         return Property.id.in_(subq)
 
     def _resolve_order(self, order_by: str):
-        """Mapea el string de orden a la columna SQLAlchemy correspondiente."""
+        """
+        Mapea el string de orden a columnas. Por precio se agrupa primero por
+        moneda: comparar 100,000 pesos con 100,000 dólares no tiene sentido.
+        """
+        by_currency = case((Property.currency == Currency.USD, 0), else_=1)
         options = {
-            "price_asc":       Property.price.asc(),
-            "price_desc":      Property.price.desc(),
-            "created_at_desc": Property.created_at.desc(),
-            "created_at_asc":  Property.created_at.asc(),
+            "price_asc":       (by_currency, Property.price.asc()),
+            "price_desc":      (by_currency, Property.price.desc()),
+            "created_at_desc": (Property.created_at.desc(),),
+            "created_at_asc":  (Property.created_at.asc(),),
+            "area_desc":       (Property.area_m2.desc().nulls_last(),),
         }
-        return options.get(order_by, Property.created_at.desc())
+        return options.get(order_by, options["created_at_desc"])
 
     async def sector_belongs_to(self, db: AsyncSession, sector_id: int, province_id: int) -> bool:
         stmt = select(Sector.id).where(Sector.id == sector_id, Sector.province_id == province_id)

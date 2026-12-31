@@ -74,6 +74,12 @@ class PropertyService:
             )
         return prop
 
+    async def get_editable(self, db: AsyncSession, property_id: uuid.UUID, user: User):
+        """La propiedad, si el usuario puede editarla. 404 o 403 si no."""
+        prop = await self.get_by_id(db, property_id)
+        self._assert_owner(prop, user)
+        return prop
+
     async def get_detail(
         self, db: AsyncSession, property_id: uuid.UUID, viewer: User | None
     ) -> PropertyDetailResponse:

@@ -29,6 +29,18 @@ _TYPE_WORDS = {
     "comerciale": PropertyType.commercial,
     "local": PropertyType.commercial,
     "locale": PropertyType.commercial,
+    "penthouse": PropertyType.penthouse,
+    "townhouse": PropertyType.townhouse,
+    "terreno": PropertyType.land,
+    "solar": PropertyType.land,
+    "solare": PropertyType.land,
+    "finca": PropertyType.farm,
+    "oficina": PropertyType.office,
+    "nave": PropertyType.warehouse,
+    "almacen": PropertyType.warehouse,
+    "almacene": PropertyType.warehouse,
+    "edificio": PropertyType.building,
+    # "habitación" no: casi siempre es "apartamento de 2 habitaciones"
 }
 
 _OPERATION_WORDS = {

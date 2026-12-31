@@ -21,6 +21,9 @@ class AlertFilters(BaseModel):
     bathrooms_min:  int | None           = Field(None, ge=0, le=50)
     area_min:       float | None         = Field(None, ge=0, allow_inf_nan=False)
     area_max:       float | None         = Field(None, ge=0, allow_inf_nan=False)
+    furnished:            bool | None    = None
+    maintenance_included: bool | None    = None
+    direct:               bool | None    = None
     amenity_slugs:  list[Text]           = Field(default_factory=list, max_length=100)
 
 

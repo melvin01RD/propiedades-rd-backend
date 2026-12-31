@@ -14,7 +14,7 @@ from fastapi import HTTPException, status
 from geoalchemy2 import WKTElement
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.persistence.models.property import PropertyStatus
+from src.persistence.models.property import PropertyStatus, PropertyType
 from src.persistence.models.user import User, UserRole
 from src.persistence.repositories.property_repository import (
     property_repository, PropertyFilter, Page
@@ -30,6 +30,16 @@ from src.api.schemas.property_schemas import (
 
 # Más puntos no se distinguen en pantalla y harían pesada la respuesta
 MAX_MAP_POINTS = 500
+
+# Datos que no existen en ese tipo: se borran aunque lleguen, ej. al cambiar de casa a terreno
+_ROOMS = ("bedrooms",)
+_BUILT = ("bedrooms", "bathrooms", "parking_spots", "floors", "year_built", "furnished")
+NOT_APPLICABLE = {
+    PropertyType.land: _BUILT,
+    PropertyType.office: _ROOMS,
+    PropertyType.warehouse: _ROOMS,
+    PropertyType.commercial: _ROOMS,
+}
 
 
 class PropertyService:
@@ -78,6 +88,9 @@ class PropertyService:
             parking_spots_min=filters.parking_spots_min,
             area_min=float(filters.area_min) if filters.area_min else None,
             area_max=float(filters.area_max) if filters.area_max else None,
+            furnished=filters.furnished,
+            maintenance_included=filters.maintenance_included,
+            direct=filters.direct,
             amenity_slugs=list(dict.fromkeys(filters.amenity_slugs)),
             is_featured=filters.is_featured,
             page=filters.page,
@@ -192,6 +205,7 @@ class PropertyService:
         payload = data.model_dump()
         payload = self._assign_publisher(payload, current_user)
         await self._validate_catalogs(db, payload)
+        self._clear_not_applicable(payload)
         self._set_location(payload)
         self._mark_published(payload)
 
@@ -211,6 +225,8 @@ class PropertyService:
         payload = data.model_dump(exclude_unset=True)
         self._assert_can_feature(prop, payload, current_user)
         await self._validate_catalogs(db, payload, prop)
+        self._clear_not_applicable(payload, prop)
+        self._fix_maintenance(payload)
         self._set_location(payload)
         self._mark_published(payload, prop)
         updated = await property_repository.update(db, property_id, payload)
@@ -252,6 +268,17 @@ class PropertyService:
             missing = await property_repository.missing_amenities(db, payload["amenity_ids"])
             if missing:
                 raise invalid(f"Amenidades no encontradas: {missing}")
+
+    def _clear_not_applicable(self, payload: dict, prop=None) -> None:
+        kind = payload.get("property_type", prop.property_type if prop else None)
+        payload.update(dict.fromkeys(NOT_APPLICABLE.get(kind, ())))
+
+    def _fix_maintenance(self, payload: dict) -> None:
+        """Al editar solo uno de los dos, el otro cede: incluido y con monto no pueden convivir."""
+        if payload.get("maintenance_included"):
+            payload["maintenance_fee"] = None
+        elif payload.get("maintenance_fee") is not None:
+            payload["maintenance_included"] = False
 
     def _set_location(self, payload: dict) -> None:
         """Cambia latitude/longitude por el punto de PostGIS (o None para quitarlo)."""

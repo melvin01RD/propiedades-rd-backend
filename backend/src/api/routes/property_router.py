@@ -3,6 +3,7 @@ CRUD de propiedades.
 
 Endpoints:
     GET    /properties              → listado con filtros y paginación
+    GET    /properties/map          → puntos del mapa, con los mismos filtros
     POST   /properties              → crear propiedad
     GET    /properties/{id}         → detalle
     PUT    /properties/{id}         → actualizar
@@ -28,6 +29,7 @@ from src.api.schemas.property_schemas import (
     PropertyListItem,
     PropertyPageResponse,
     PropertyFilters,
+    PropertyMapResponse,
     MyPropertyPageResponse,
 )
 
@@ -46,6 +48,20 @@ async def list_properties(
     db: AsyncSession = Depends(get_db),
 ):
     return await property_service.get_all(db, filters)
+
+
+# ── GET /properties/map ───────────────────────────────────────────────────────
+
+@router.get(
+    "/map",
+    response_model=PropertyMapResponse,
+    summary="Puntos del mapa (máximo 500, los más recientes)",
+)
+async def map_properties(
+    filters: Annotated[PropertyFilters, Query()],
+    db: AsyncSession = Depends(get_db),
+):
+    return await property_service.get_map(db, filters)
 
 
 # ── GET /properties/me ────────────────────────────────────────────────────────

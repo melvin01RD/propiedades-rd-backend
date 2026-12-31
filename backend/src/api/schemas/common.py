@@ -52,6 +52,31 @@ CatalogId = Annotated[int, Field(ge=1, le=PG_INT_MAX)]
 Price = Annotated[Decimal, Field(ge=Decimal("0.01"), le=Decimal("9999999999999.99"))]
 Area = Annotated[Decimal, Field(ge=Decimal("0.01"), le=Decimal("99999999.99"))]
 
+# Rectángulo que cubre el país: detecta coordenadas invertidas o de otro lugar
+Latitude = Annotated[float, Field(ge=17.3, le=20.1, allow_inf_nan=False)]
+Longitude = Annotated[float, Field(ge=-72.1, le=-68.2, allow_inf_nan=False)]
+
+
+def parse_bbox(value: str) -> tuple[float, float, float, float]:
+    """"oeste,sur,este,norte" → números. ValueError si no es un rectángulo válido."""
+    message = "Usa oeste,sur,este,norte. Ej. -70.0,18.4,-69.8,18.5"
+    try:
+        west, south, east, north = (float(part) for part in value.split(","))
+    except ValueError:
+        raise ValueError(message) from None
+    if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
+        raise ValueError(message)
+    return west, south, east, north
+
+
+def _validate_bbox(value: str) -> str:
+    parse_bbox(value)
+    return value
+
+
+# Sigue siendo texto: FastAPI leería una tupla como parámetro repetido
+BoundingBox = Annotated[str, Field(max_length=120), AfterValidator(_validate_bbox)]
+
 
 def reject_explicit_null(value):
     """Para updates: omitir el campo es válido; mandarlo en null, no."""

@@ -3,6 +3,7 @@ PropertyRepository — acceso centralizado a la tabla properties.
 
 Métodos:
     get_all(db, filters)        → Page[Property] con filtros dinámicos
+    get_map_points(db, filters) → MapPoints, solo lo que dibuja el mapa
     get_by_id(db, id)           → Property | None
     create(db, data)            → Property
     update(db, id, data)        → Property | None
@@ -23,7 +24,7 @@ from sqlalchemy.orm import selectinload
 
 from src.persistence.models import (
     Property, PropertyStatus, PropertyType,
-    OperationType, Currency, Amenity, Province, Sector
+    OperationType, Currency, Amenity, PropertyImage, Province, Sector
 )
 from src.persistence.repositories.property_search import text_condition
 
@@ -47,6 +48,7 @@ class PropertyFilter:
     # Ubicación
     province_id: int | None = None
     sector_id:   int | None = None
+    bbox: tuple[float, float, float, float] | None = None  # oeste, sur, este, norte
 
     # Características
     bedrooms_min:     int | None = None
@@ -92,6 +94,13 @@ class Page:
         return self.page > 1
 
 
+@dataclass
+class MapPoints:
+    items: list[Any]
+    total: int
+    without_location: int
+
+
 # ── Repositorio ────────────────────────────────────────────────────────────────
 
 class PropertyRepository:
@@ -131,12 +140,6 @@ class PropertyRepository:
             .where(and_(*conditions))
         )
 
-        # Si hay filtro por amenidades, hacemos subquery
-        if filters.amenity_slugs:
-            amenity_filter = self._amenity_subquery(filters.amenity_slugs)
-            stmt       = stmt.where(amenity_filter)
-            count_stmt = count_stmt.where(amenity_filter)
-
         results = await db.execute(stmt)
         total   = await db.scalar(count_stmt)
 
@@ -146,6 +149,35 @@ class PropertyRepository:
             page=filters.page,
             limit=filters.limit,
         )
+
+    async def get_map_points(
+        self, db: AsyncSession, filters: PropertyFilter, limit: int
+    ) -> MapPoints:
+        """Mismos filtros que get_all, sin paginar y con solo las columnas del mapa."""
+        conditions = self._build_conditions(filters)
+        cover = (
+            select(PropertyImage.cloudinary_url)
+            .where(PropertyImage.property_id == Property.id)
+            .order_by(PropertyImage.is_cover.desc(), PropertyImage.sort_order)
+            .limit(1)
+            .scalar_subquery()
+        )
+        stmt = (
+            select(
+                Property.id, Property.title, Property.property_type, Property.operation_type,
+                Property.price, Property.currency, Property.latitude, Property.longitude,
+                cover.label("cover_image"),
+            )
+            .where(*conditions, Property.location.is_not(None))
+            .order_by(Property.created_at.desc(), Property.id)
+            .limit(limit)
+        )
+        # count(columna) no cuenta los NULL
+        count_stmt = select(func.count(), func.count(Property.location)).where(*conditions)
+
+        items = (await db.execute(stmt)).all()
+        matching, located = (await db.execute(count_stmt)).one()
+        return MapPoints(items=list(items), total=located, without_location=matching - located)
 
     async def get_by_id(self, db: AsyncSession, property_id: uuid.UUID) -> Property | None:
         stmt = (
@@ -317,6 +349,10 @@ class PropertyRepository:
         if filters.sector_id is not None:
             c.append(Property.sector_id == filters.sector_id)
 
+        if filters.bbox is not None:
+            # && usa el índice espacial; para un punto equivale a "está dentro"
+            c.append(Property.location.op("&&")(func.ST_MakeEnvelope(*filters.bbox, 4326)))
+
         if filters.bedrooms_min is not None:
             c.append(Property.bedrooms >= filters.bedrooms_min)
 
@@ -334,6 +370,9 @@ class PropertyRepository:
 
         if filters.is_featured is not None:
             c.append(Property.is_featured == filters.is_featured)
+
+        if filters.amenity_slugs:
+            c.append(self._amenity_subquery(filters.amenity_slugs))
 
         return c
 
